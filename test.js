@@ -401,3 +401,10 @@ import('./worker/worker.js').then(async ({ default: worker }) => {
 
   console.log('Alla test OK (CORS utan `*`, /state no-store)');
 });
+
+// Egen sparad data lagas (lenient), en backupfil med samma fel avvisas
+{
+  const trasig = { recipes: [null, { id: 'a', title: ' ', ingredients: [{ name: 'salt' }, null, { name: '' }] }, { id: 'b', title: 'Hel', ingredients: [{ name: 'salt' }] }] };
+  assert.deepStrictEqual(normalizeState(trasig, true).recipes.map(r => [r.id, r.title, r.ingredients.length]), [['a', 'Namnlöst recept', 1], ['b', 'Hel', 1]]);
+  assert.throws(() => normalizeState(trasig));
+}

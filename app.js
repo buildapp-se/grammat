@@ -194,17 +194,20 @@ function safeUrl(value) {
   }
 }
 
-function normalizeState(raw) {
+// lenient: den egna sparade datan. Ett trasigt recept lagas i stället för att fälla alla andra.
+// Utan lenient (återställd backup) kastar funktionen, så att en trasig fil inte ersätter något.
+function normalizeState(raw, lenient = false) {
   const s = raw && typeof raw === 'object' && raw.state && typeof raw.state === 'object' ? raw.state : raw;
   if (!s || typeof s !== 'object') throw new Error('Backupen innehåller ingen giltig state.');
   if (!Array.isArray(s.recipes)) throw new Error('Backupen saknar receptlista.');
 
   const taken = [];
-  const recipes = s.recipes.map(r => {
+  const recipes = s.recipes.filter(r => !lenient || (r && typeof r === 'object')).map(r => {
     if (!r || typeof r !== 'object') throw new Error('Backupen innehåller ett trasigt recept.');
-    const title = typeof r.title === 'string' && r.title.trim() ? r.title.trim() : '';
+    const title = typeof r.title === 'string' && r.title.trim() ? r.title.trim() : lenient ? 'Namnlöst recept' : '';
     if (!title) throw new Error('Ett recept i backupen saknar namn.');
-    if (!Array.isArray(r.ingredients) || !r.ingredients.length) throw new Error('Receptet "' + title + '" saknar ingredienser.');
+    const ingredients = lenient ? (Array.isArray(r.ingredients) ? r.ingredients : []).filter(x => x && typeof x.name === 'string' && x.name.trim()) : r.ingredients;
+    if (!lenient && (!Array.isArray(ingredients) || !ingredients.length)) throw new Error('Receptet "' + title + '" saknar ingredienser.');
     const idBase = typeof r.id === 'string' && r.id.trim() ? slugify(r.id, []) : slugify(title, []);
     const id = taken.includes(idBase) ? slugify(idBase, taken) : idBase;
     taken.push(id);
@@ -214,7 +217,7 @@ function normalizeState(raw) {
       portions: typeof r.portions === 'number' && r.portions >= 1 ? Math.round(r.portions) : 4,
       course: normalizeCourse(r.course),
       source: safeUrl(r.source),
-      ingredients: r.ingredients.map(x => {
+      ingredients: ingredients.map(x => {
         if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name.trim()) throw new Error('En ingrediens i "' + title + '" saknar namn.');
         const ing = { name: x.name.trim(), cat: CATS.includes(x.cat) ? x.cat : 'övrigt' };
         if (typeof x.amount === 'number' && x.amount > 0) { ing.amount = x.amount; ing.unit = x.unit === 'ml' ? 'ml' : 'g'; }
@@ -255,7 +258,7 @@ function normalizeState(raw) {
 }
 
 function makeBackup(state) {
-  return { app: 'grammat', version: 1, exportedAt: new Date().toISOString(), state: normalizeState(state) };
+  return { app: 'grammat', version: 1, exportedAt: new Date().toISOString(), state: normalizeState(state, true) };
 }
 
 // Allas recept: plockar bort recept som redan finns i startpaketet, taggar kvarvarande
@@ -464,7 +467,7 @@ if (typeof document !== 'undefined') (async function () {
   try { starter = await (await fetch('starter.json?v=steps-20260804')).json(); } catch (e) { /* offline utan cache */ }
   try { nutrients = await (await fetch('nutrients.json')).json(); } catch (e) { /* offline utan cache */ }
   if (!state) state = { recipes: [], selections: [], extras: [], checked: [], struck: {} };
-  try { state = normalizeState(state); } catch (e) { state = { recipes: [], selections: [], extras: [], checked: [], struck: {} }; }
+  try { state = normalizeState(state, true); } catch (e) { state = { recipes: [], selections: [], extras: [], checked: [], struck: {} }; }
 
   async function api(path, opts = {}) {
     const token = fbUser ? await fbUser.getIdToken() : legacy ? legacy.token : null;
@@ -517,7 +520,7 @@ if (typeof document !== 'undefined') (async function () {
     try {
       const { state: remote, name } = await api('/state');
       if (name) { authName = name; localStorage.setItem('authName', name); }
-      if (remote && Array.isArray(remote.recipes)) { state = normalizeState(remote); localStorage.setItem('state', JSON.stringify(state)); }
+      if (remote && Array.isArray(remote.recipes)) { state = normalizeState(remote, true); localStorage.setItem('state', JSON.stringify(state)); }
       else save(false); // nytt konto: ladda upp det lokala
       syncError = false;
       lastSynced = new Date();
@@ -1868,8 +1871,7 @@ if (typeof document !== 'undefined') (async function () {
       // feed-raden först: den bär ownerId som starter.json saknar
       const r = allPublicRows().find(x => publicRowKey(x) === id) || starter.find(x => 'starter|' + x.id === id || x.id === id);
       if (!r || mineForPublic(r) || (authName && r.owner === authName)) return;
-      const copy = JSON.parse(JSON.stringify(r));
-      delete copy.owner; delete copy.ownerId; delete copy.saves; delete copy._ownerLabel; delete copy._idCollision;
+      const copy = normalizeState({ recipes: [r] }, true).recipes[0]; // främmande data: bara kända fält följer med
       if (state.recipes.some(x => x.id === copy.id)) copy.id = slugify(copy.title, state.recipes.map(x => x.id));
       if (loggedIn() && Number.isInteger(r.ownerId)) {
         copy.src = { owner: r.ownerId, id: r.id };
@@ -1913,7 +1915,9 @@ if (typeof document !== 'undefined') (async function () {
     const extraForm = $('#extraForm');
     if (extraForm) extraForm.onsubmit = e => {
       e.preventDefault();
-      state.extras.push({ id: Date.now(), text: $('#extraText').value.trim() });
+      const text = $('#extraText').value.trim();
+      if (!text) return; // required släpper igenom blanksteg
+      state.extras.push({ id: Date.now(), text });
       save();
     };
 
@@ -1957,6 +1961,7 @@ if (typeof document !== 'undefined') (async function () {
       };
       edForm.onsubmit = e => {
         e.preventDefault();
+        if (!$('#edTitle').value.trim()) { alert('Receptet behöver ett namn.'); return; } // required släpper igenom blanksteg
         const ingredients = [...view.querySelectorAll('.ed-row')].map(row => {
           const name = row.querySelector('.ed-name').value.trim();
           if (!name) return null;
