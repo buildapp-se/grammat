@@ -2182,6 +2182,9 @@ if (typeof document !== 'undefined') (async function () {
     };
     const deleteAccount = $('#deleteAccount');
     if (deleteAccount) deleteAccount.onclick = async () => {
+      // Firebase vägrar radera användaren om inloggningen är äldre än fem minuter. Fråga före serverns
+      // data raderas, annars skapar den kvarvarande inloggningen kontot på nytt vid nästa sparning.
+      if (fbUser && !(Date.now() - new Date(fbUser.metadata.lastSignInTime) < 4 * 60000)) { alert(fbErr({ code: 'auth/requires-recent-login' })); return; }
       if (!confirm('Radera kontot permanent? Allt på servern försvinner, går inte att ångra. Recepten i den här webbläsaren behålls lokalt.')) return;
       try {
         resetSync();

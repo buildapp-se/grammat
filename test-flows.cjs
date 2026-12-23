@@ -154,6 +154,19 @@ const cases = {
     old.$('[data-remove-allas="5|kebab"]').click();
     assert.equal(old.local().recipes.length, 0, 'bocken gör något');
   },
+  async 'radera konto med gammal inloggning raderar ingenting på servern'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const w = await t.open(1, '#/konto', { fbUser: { metadata: { lastSignInTime: 'Mon, 01 Jun 2026 10:00:00 GMT' }, delete: async () => { throw Object.assign(new Error('x'), { code: 'auth/requires-recent-login' }); } } });
+    w.$('#deleteAccount').click();
+    await tick(60);
+    assert.deepEqual(titles(await t.remote(1)), ['A']);
+    assert.match(w.alerts[0], /logga in igen/);
+    const fresh = await t.open(1, '#/konto');
+    fresh.$('#deleteAccount').click();
+    await tick(900);
+    assert.equal(t.sqlite.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0, 'nyss inloggad: kontot raderas och återskapas inte');
+    assert.deepEqual(titles(fresh.local()), ['A'], 'recepten finns kvar lokalt');
+  },
 };
 (async () => {
   let failed = 0;
