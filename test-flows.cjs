@@ -178,6 +178,19 @@ const cases = {
     await guest.signIn(1);
     assert.ok(guest.requests.includes('POST /friend-requests'), 'utloggad som loggar in via länken: skickas som förut');
   },
+  async 'bakgrundsladdning tömmer inte redigeraren eller inloggningen'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const w = await t.open(null, '#/nytt', { auth: false });
+    w.$('#edTitle').value = 'Halvskrivet';
+    await w.signIn(1);
+    assert.equal(w.$('#edTitle').value, 'Halvskrivet');
+    const k = await t.open(null, '#/konto', { auth: false });
+    k.$('#authEmail').value = 'a@b.se';
+    await k.signIn(null);
+    assert.equal(k.$('#authEmail').value, 'a@b.se');
+    await k.signIn(1);
+    assert.ok(k.$('#logout'), 'inloggning ritar om kontot');
+  },
 };
 (async () => {
   let failed = 0;

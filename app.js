@@ -1806,8 +1806,12 @@ if (typeof document !== 'undefined') (async function () {
   let headMoreItems = null;
   function setHeadMore(html, title) { headMoreItems = html ? { html, title } : null; }
 
+  let renderedHash = null;
   function render() {
     const h = location.hash || '#/';
+    // Bakgrundsladdningar (inloggning, flöden) ritar om: ett halvskrivet formulär på samma sida får stå kvar
+    if (h === renderedHash && ($('#edForm, #importForm') || (!loggedIn() && $('#emailForm')))) { renderNav(); return; }
+    renderedHash = h;
     headMoreItems = null;
     const cook = h.match(/^#\/recept\/([^/]+)\/laga\/(\d+)$/);
     const m = h.match(/^#\/(recept|redigera)\/(.+)$/);
