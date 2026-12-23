@@ -422,3 +422,7 @@ import('./worker/worker.js').then(async ({ default: worker }) => {
   assert.deepStrictEqual(mergeStates(base, base, server), normalizeState(server), 'inget ändrat här ger serverns state');
   assert.deepStrictEqual(mergeStates({ recipes: [] }, local, { recipes: [] }).recipes.length, 3, 'utan gemensamt läge tappas inget lokalt');
 }
+
+// Tider i steg: svenska ord är inga timmar, bråk läses rätt
+assert.deepStrictEqual(stepTimers('Koka 2 hönsägg och 3 hårdkokta'), []);
+assert.deepStrictEqual(stepTimers('Vila 1/2 timme, sedan 1 1/2 tim eller 1,5 h').map(t => t.minutes), [30, 90]);

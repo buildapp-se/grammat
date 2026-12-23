@@ -314,8 +314,9 @@ function matchesLabel(r, label) {
 // ponytail: intervall som "10-15 min" ger övre gränsen, sekunder ignoreras.
 function stepTimers(text) {
   const out = [];
-  for (const m of String(text).matchAll(/(\d+(?:[,.]\d+)?)\s*(minuter|minut|min|timmar|timme|tim|h)\b/gi)) {
-    const n = Number(m[1].replace(',', '.'));
+  // (?![a-zåäö]) i stället för \b: \b räknar inte ö som bokstav, så "2 hönsägg" blev två timmar
+  for (const m of String(text).matchAll(/((?:\d+\s+)?\d+\/[1-9]\d*|\d+(?:[,.]\d+)?)\s*(minuter|minut|min|timmar|timme|tim|h)(?![a-zåäö])/gi)) {
+    const n = parseAmount(m[1]);
     const minutes = /^(tim|h)/i.test(m[2]) ? n * 60 : n;
     if (minutes > 0 && minutes <= 24 * 60 && !out.some(t => t.minutes === minutes)) out.push({ label: m[0].trim(), minutes });
   }
