@@ -241,7 +241,8 @@ h3{font-size:1rem;font-weight:600;margin:1.2rem 0 .4rem}
 .friend-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.5rem 0;border-bottom:1px dashed var(--line);min-height:52px}
 .friend-row>a{overflow-wrap:anywhere}
 .friend-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.backup-file input{position:absolute;inline-size:1px;block-size:1px;opacity:0;pointer-events:none}
+.backup-file{position:relative}
+.backup-file input{position:absolute;inset-inline-start:0;padding:0;border:0;inline-size:1px;block-size:1px;opacity:0;pointer-events:none}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--ink);border-radius:var(--r);padding:.45em .8em;min-height:var(--tap)}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;width:24px;height:24px;min-height:0;padding:0;border-radius:6px;background:var(--card);display:inline-grid;place-content:center;vertical-align:middle;flex:none;cursor:pointer}
 input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
