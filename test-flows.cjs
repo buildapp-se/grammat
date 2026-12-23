@@ -80,6 +80,57 @@ const cases = {
     w.submit('#extraForm');
     assert.equal(w.local().extras.length, 0, 'tom egen rad stoppas');
   },
+  async 'ändring utan nät finns kvar efter omladdning och når servern'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A'), recipe('b', 'B')]);
+    const net = {};
+    const w = await t.open(1, '#/', { net });
+    net.down = true;
+    w.$('[data-toggle-list="a"]').click();
+    await tick(900);
+    // en annan enhet lägger till och ändrar under tiden
+    await t.call(1, '/state', 'PUT', blob([recipe('a', 'A'), recipe('b', 'B ändrad'), recipe('c', 'C')]));
+    const w2 = await t.open(1, '#/', { storage: w.dump() });
+    assert.deepEqual(w2.local().selections.map(s => s.id), ['a'], 'valet finns kvar');
+    assert.deepEqual(titles(w2.local()), ['A', 'B ändrad', 'C'], 'den andra enhetens ändringar finns kvar');
+    await until(async () => (await t.remote(1)).selections.length === 1, 'valet når servern');
+    assert.deepEqual(titles(await t.remote(1)), ['A', 'B ändrad', 'C']);
+  },
+  async 'misslyckad hämtning följt av nät skriver inte över ett annat kontos recept'(t) {
+    await t.user(1, 'alice', [recipe('a', 'Alices')]);
+    await t.user(2, 'bob', [recipe('b', 'Bobs')]);
+    const a = await t.open(1);
+    const net = { down: true };
+    const b = await t.open(2, '#/', { storage: a.dump(), net });
+    net.down = false;
+    b.dispatchEvent(new b.Event('online'));
+    await tick(1800);
+    assert.deepEqual(titles(await t.remote(2)), ['Bobs'], 'Bobs konto är orört');
+    assert.deepEqual(titles(b.local()), ['Bobs']);
+  },
+  async 'nytt konto i en webbläsare där någon annan varit inloggad får inte dennes recept'(t) {
+    await t.user(1, 'alice', [recipe('a', 'Alices')]);
+    await t.user(2, 'bob');
+    const a = await t.open(1);
+    const b = await t.open(2, '#/', { storage: a.dump() });
+    await tick(900);
+    assert.deepEqual(titles(await t.remote(2)), []);
+    const anon = await t.open(null, '#/', { storage: { state: JSON.stringify(blob([recipe('x', 'Utan konto')])) } });
+    await t.user(3, 'carol');
+    await anon.signIn(3);
+    await tick(900);
+    assert.deepEqual(titles(await t.remote(3)), ['Utan konto'], 'recept skrivna utan konto följer med som förut');
+  },
+  async 'ändring medan servern hämtas skrivs inte över'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const first = await t.open(1);
+    let release;
+    const net = { hold: new Promise(r => { release = r; }) };
+    const w = await t.open(1, '#/', { storage: first.dump(), net });
+    w.$('[data-toggle-list="a"]').click();
+    release();
+    await tick(60);
+    assert.deepEqual(w.local().selections.map(s => s.id), ['a']);
+  },
 };
 (async () => {
   let failed = 0;

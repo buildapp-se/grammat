@@ -408,3 +408,17 @@ import('./worker/worker.js').then(async ({ default: worker }) => {
   assert.deepStrictEqual(normalizeState(trasig, true).recipes.map(r => [r.id, r.title, r.ingredients.length]), [['a', 'Namnlöst recept', 1], ['b', 'Hel', 1]]);
   assert.throws(() => normalizeState(trasig));
 }
+
+// Hopslagning av osparade lokala ändringar med serverns state
+{
+  const { mergeStates } = require('./app.js');
+  const r = (id, title = id) => ({ id, title, ingredients: [{ name: 'salt' }] });
+  const base = { recipes: [r('a'), r('b'), r('c')], checked: ['x', 'y'], struck: { a: ['salt'] } };
+  const local = { recipes: [r('a', 'a här'), r('b'), r('soppa', 'Soppa')], checked: ['x', 'z'], struck: {}, extras: [{ id: 1, text: 'tvål' }] };
+  const server = { recipes: [r('b', 'b där'), r('a'), r('c'), r('d'), { ...r('soppa', 'Soppa'), portions: 9 }], checked: ['x', 'y', 'q'], struck: { a: ['salt'], b: ['salt'] }, selections: [{ id: 'd', portions: 2 }] };
+  const m = mergeStates(base, local, server);
+  assert.deepStrictEqual(m.recipes.map(x => [x.id, x.title, x.portions]), [['b', 'b där', 4], ['a', 'a här', 4], ['d', 'd', 4], ['soppa', 'Soppa', 4], ['soppa-2', 'Soppa', 9]], 'ändringar från båda håll, borttaget c är borta, två nya med samma id finns båda');
+  assert.deepStrictEqual([m.checked, m.struck, m.extras.length, m.selections.length], [['x', 'q', 'z'], { b: ['salt'] }, 1, 1]);
+  assert.deepStrictEqual(mergeStates(base, base, server), normalizeState(server), 'inget ändrat här ger serverns state');
+  assert.deepStrictEqual(mergeStates({ recipes: [] }, local, { recipes: [] }).recipes.length, 3, 'utan gemensamt läge tappas inget lokalt');
+}

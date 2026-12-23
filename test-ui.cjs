@@ -37,7 +37,7 @@ async function until(check, label) {
       assert.ok(url.startsWith('https://recept-api.buildapp.se/'));
       return worker.fetch(new Request(url, opts),{DB:db});
     };
-    w.fb = {auth:{},onAuthStateChanged(auth, cb) { authCallback=cb; void cb(user ? {email:'test@example.invalid',providerData:[{providerId:'password'}],getIdToken:async()=> 'test-only-session-' + user} : null); },signOut:async()=>authCallback(null)};
+    w.fb = {auth:{},onAuthStateChanged(auth, cb) { authCallback=cb; void cb(user ? {uid:'uid-' + user,email:'test@example.invalid',providerData:[{providerId:'password'}],getIdToken:async()=> 'test-only-session-' + user} : null); },signOut:async()=>authCallback(null)};
     await w.eval(fs.readFileSync('app.js','utf8'));
     await until(() => w.document.querySelector('#navUser').dataset.name === (user === 1 ? 'alice' : user === 2 ? 'bob' : ''), 'login');
     return w;

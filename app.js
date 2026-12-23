@@ -257,6 +257,35 @@ function normalizeState(raw, lenient = false) {
   };
 }
 
+// Slår ihop två ändrade kopior av samma lista mot läget de utgick från. Det som ändrats här
+// gäller, annars serverns värde. Ny post på båda hållen behålls, borttagen på ena hållet försvinner.
+function merge3(base, local, server, key = x => x) {
+  const map = list => new Map(list.map(x => [key(x), x]));
+  const b = map(base), l = map(local), s = map(server);
+  return [...new Set([...s.keys(), ...l.keys()])]
+    .map(k => JSON.stringify(l.get(k)) === JSON.stringify(b.get(k)) ? s.get(k) : l.get(k))
+    .filter(x => x !== undefined);
+}
+// Osparade lokala ändringar (utan nät, eller stängd flik) ovanpå serverns state. base = senaste gemensamma läget.
+function mergeStates(base, local, server) {
+  base = normalizeState(base, true); local = normalizeState(local, true); server = normalizeState(server, true);
+  const id = x => String(x.id);
+  const has = (s, r) => s.recipes.some(x => x.id === r.id);
+  const recipes = merge3(base.recipes, local.recipes, server.recipes, id);
+  // Två olika nya recept med samma namn får samma id: serverns läggs till under ett eget
+  for (const r of server.recipes) {
+    if (!has(base, r) && has(local, r) && JSON.stringify(local.recipes.find(x => x.id === r.id)) !== JSON.stringify(r)) recipes.push({ ...r, id: slugify(r.title, recipes.map(x => x.id)) });
+  }
+  const struck = s => Object.entries(s.struck);
+  return normalizeState({
+    recipes,
+    selections: merge3(base.selections, local.selections, server.selections, id),
+    extras: merge3(base.extras, local.extras, server.extras, id),
+    checked: merge3(base.checked, local.checked, server.checked),
+    struck: Object.fromEntries(merge3(struck(base), struck(local), struck(server), e => e[0])),
+  }, true);
+}
+
 function makeBackup(state) {
   return { app: 'grammat', version: 1, exportedAt: new Date().toISOString(), state: normalizeState(state, true) };
 }
@@ -444,7 +473,7 @@ function densityFor(name, density) {
 const cToF = c => c * 9 / 5 + 32;
 const fToC = f => (f - 32) * 5 / 9;
 
-if (typeof module !== 'undefined') { module.exports = { parseAmount, fmtAmount, convertUnit, densityFor, cToF, fToC, ingLabel, stepIngredients, CATS, COURSES, COURSE_LABELS, normalizeCourse, normTags, renameTag, normLabels, LABELS, aggregate, fmtNum, fmtItem, icaItems, fmtIngredient, recipeAsText, spiceHint, nutritionPerPortion, findNutrient, keyOf, slugify, safeUrl, normalizeState, makeBackup, parseImport, dedupeAllas, matchesQuery, stepTimers, timerNotice, labelsIn, matchesLabel }; }
+if (typeof module !== 'undefined') { module.exports = { parseAmount, fmtAmount, convertUnit, densityFor, cToF, fToC, ingLabel, stepIngredients, CATS, COURSES, COURSE_LABELS, normalizeCourse, normTags, renameTag, normLabels, LABELS, aggregate, fmtNum, fmtItem, icaItems, fmtIngredient, recipeAsText, spiceHint, nutritionPerPortion, findNutrient, keyOf, slugify, safeUrl, normalizeState, mergeStates, makeBackup, parseImport, dedupeAllas, matchesQuery, stepTimers, timerNotice, labelsIn, matchesLabel }; }
 
 // ---------- app ----------
 // Patrik och Julia har en delad ICA-lista, workern skriver till den (POST /ica) och släpper bara in de här kontona.
@@ -480,6 +509,14 @@ if (typeof document !== 'undefined') (async function () {
     return data;
   }
 
+  // localStorage bredvid state: sync:acct (kontot datan hör till), sync:base (läget servern senast hade)
+  // och sync:dirty (ändrat här sedan dess). Utan dem skrev nästa hämtning över det som bockats utan nät.
+  const EMPTY = { recipes: [], selections: [], extras: [], checked: [], struck: {} };
+  const acct = () => fbUser ? fbUser.uid : legacy ? 'pin:' + legacy.name : null;
+  const dirty = () => localStorage.getItem('sync:dirty') !== null;
+  const syncBase = () => { try { return normalizeState(JSON.parse(localStorage.getItem('sync:base')), true); } catch (e) { return EMPTY; } };
+  let pulled = false; // serverns state är hämtad för det här kontot, först då får vi skriva dit
+  let pushBusy = false;
   let pushTimer = null;
   let syncError = false;
   let lastSynced = null; // senaste lyckade skrivning eller läsning mot servern
@@ -501,30 +538,67 @@ if (typeof document !== 'undefined') (async function () {
   }
   function save(rerender = true) {
     localStorage.setItem('state', JSON.stringify(state));
-    if (loggedIn()) {
-      clearTimeout(pushTimer);
-      pushTimer = setTimeout(async () => {
-        try { await api('/state', { method: 'PUT', body: JSON.stringify(state) }); syncError = false; lastSynced = new Date(); }
-        catch (e) { syncError = true; renderNav(); }
-        pushTimer = null;
-        updateSyncPill();
-      }, 800);
-    }
+    localStorage.setItem('sync:dirty', '1');
+    if (loggedIn()) schedulePush();
     if (rerender) render();
   }
+  function schedulePush() {
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(push, 800);
+  }
+  async function push() {
+    if (pushBusy) return schedulePush(); // en skrivning i taget, annars kan en äldre komma fram sist
+    pushTimer = null;
+    pushBusy = true;
+    const me = acct();
+    try {
+      if (!pulled) { await pullState(); if (pulled) render(); } // slår ihop och sparar på nytt om något är osparat
+      else {
+        const sent = JSON.stringify(state);
+        await api('/state', { method: 'PUT', body: sent });
+        if (acct() === me) {
+          localStorage.setItem('sync:base', sent);
+          if (JSON.stringify(state) === sent) localStorage.removeItem('sync:dirty');
+          syncError = false; lastSynced = new Date();
+        }
+      }
+    } catch (e) { if (acct() === me) { pulled = false; syncError = true; renderNav(); } } // andra enheter kan hinna skriva: hämta före nästa försök
+    pushBusy = false;
+    updateSyncPill();
+  }
+  // Nytt konto eller utloggning: inget väntande får skrivas till fel konto
+  function resetSync() { clearTimeout(pushTimer); pushTimer = null; pulled = false; }
   window.addEventListener('online', () => { if (syncError && loggedIn()) save(false); updateSyncPill(); });
   window.addEventListener('offline', updateSyncPill);
 
   async function pullState() {
     if (!loggedIn()) return;
+    const me = acct();
     try {
       const { state: remote, name } = await api('/state');
+      if (acct() !== me) return; // bytte konto under tiden
       if (name) { authName = name; localStorage.setItem('authName', name); }
-      if (remote && Array.isArray(remote.recipes)) { state = normalizeState(remote, true); localStorage.setItem('state', JSON.stringify(state)); }
-      else save(false); // nytt konto: ladda upp det lokala
+      const owner = localStorage.getItem('sync:acct');
+      if (remote && Array.isArray(remote.recipes)) {
+        const server = normalizeState(remote, true);
+        const unsaved = owner === me && dirty();
+        state = unsaved ? mergeStates(syncBase(), state, server) : server;
+        localStorage.setItem('state', JSON.stringify(state));
+        localStorage.setItem('sync:base', JSON.stringify(server));
+        localStorage.setItem('sync:acct', me);
+        pulled = true;
+        if (unsaved) save(false); else localStorage.removeItem('sync:dirty');
+      } else { // nytt konto: ladda upp det lokala, men inte recept som hör till någon annans konto
+        if (owner && owner !== me) state = mergeStates(syncBase(), state, EMPTY);
+        localStorage.setItem('sync:base', JSON.stringify(EMPTY));
+        localStorage.setItem('sync:acct', me);
+        pulled = true;
+        save(false);
+      }
       syncError = false;
       lastSynced = new Date();
     } catch (e) {
+      if (acct() !== me) return;
       if (e.message === 'Inte inloggad.' || String(e.message).includes('401')) { legacy = null; localStorage.removeItem('auth'); }
       syncError = true;
     }
@@ -2092,6 +2166,7 @@ if (typeof document !== 'undefined') (async function () {
     };
     const logout = $('#logout');
     if (logout) logout.onclick = async () => {
+      resetSync();
       if (fbUser && fb) await fb.signOut(fb.auth).catch(() => {});
       legacy = null;
       localStorage.removeItem('auth');
@@ -2104,7 +2179,9 @@ if (typeof document !== 'undefined') (async function () {
     if (deleteAccount) deleteAccount.onclick = async () => {
       if (!confirm('Radera kontot permanent? Allt på servern försvinner, går inte att ångra. Recepten i den här webbläsaren behålls lokalt.')) return;
       try {
+        resetSync();
         await api('/account', { method: 'DELETE' });
+        for (const k of ['sync:acct', 'sync:base', 'sync:dirty']) localStorage.removeItem(k); // det lokala hör inte längre till något konto
         if (fbUser) await fbUser.delete(); // raderar Firebase-användaren, triggar onAuthStateChanged(null)
         authName = null;
         localStorage.removeItem('authName');
@@ -2318,10 +2395,15 @@ if (typeof document !== 'undefined') (async function () {
   function initFirebase() {
     fb = window.fb;
     fb.onAuthStateChanged(fb.auth, async user => {
+      resetSync();
+      const pin = acct();
       fbUser = user;
       if (user) {
         if (legacy) {
-          try { await api('/link', { method: 'POST', body: JSON.stringify({ legacyToken: legacy.token }) }); }
+          try {
+            await api('/link', { method: 'POST', body: JSON.stringify({ legacyToken: legacy.token }) });
+            if (localStorage.getItem('sync:acct') === pin) localStorage.setItem('sync:acct', user.uid); // samma konto, ny inloggning
+          }
           catch (e) { /* redan kopplat eller konflikt: /state avgör vad kontot ser */ }
           legacy = null;
           localStorage.removeItem('auth');
