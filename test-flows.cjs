@@ -24,6 +24,7 @@ async function setup() {
     if (recipes) await call(id, '/state', 'PUT', blob(recipes));
   };
   const remote = async id => (await call(id, '/state')).state;
+  // net.lost: servern gör det men svaret försvinner. net.late: ett svar som dröjer efter läsningen.
   // net.down: API:t svarar inte. net.hold: ett löfte som svaren väntar på. storage: localStorage från en tidigare flik.
   async function open(who, hash = '#/', { storage = {}, net = {}, fbUser = {}, starter = [], auth = true } = {}) {
     const console = new VirtualConsole();
@@ -44,7 +45,11 @@ async function setup() {
       w.requests.push((opts.method || 'GET') + ' ' + new URL(url).pathname);
       if (net.hold) await net.hold;
       if (net.down) throw new TypeError('Failed to fetch');
-      return worker.fetch(new Request(url, opts), { DB: db });
+      const res = await worker.fetch(new Request(url, opts), { DB: db });
+      const late = net.late; net.late = null; // engång: svaret är läst på servern men kommer fram senare
+      if (late) await late;
+      if (net.lost) throw new TypeError('Failed to fetch'); // servern fick det, svaret försvann
+      return res;
     };
     let cb;
     const fake = id => id && { uid: 'uid-' + id, email: 'x@example.invalid', providerData: [{ providerId: 'password' }], metadata: { lastSignInTime: new Date().toUTCString() }, getIdToken: async () => 'tok-' + id, delete: async () => { await cb(null); }, ...fbUser };
@@ -181,6 +186,7 @@ const cases = {
   async 'bakgrundsladdning tömmer inte redigeraren eller inloggningen'(t) {
     await t.user(1, 'alice', [recipe('a', 'A')]);
     const w = await t.open(null, '#/nytt', { auth: false });
+    w.$('#edTitle').focus();
     w.$('#edTitle').value = 'Halvskrivet';
     await w.signIn(1);
     assert.equal(w.$('#edTitle').value, 'Halvskrivet');
@@ -194,6 +200,7 @@ const cases = {
   async 'recept som försvunnit medan redigeraren stod öppen sparas ändå'(t) {
     await t.user(1, 'alice', [recipe('b', 'B')]);
     const w = await t.open(null, '#/redigera/a', { auth: false, storage: { state: JSON.stringify(blob([recipe('a', 'A')])) } });
+    w.$('#edTitle').focus();
     await w.signIn(1);
     w.submit('#edForm');
     assert.deepEqual(titles(w.local()), ['A', 'B']);
@@ -233,6 +240,49 @@ const cases = {
     w.$('[data-check="lök"]').focus();
     w.$('[data-check="lök"]').click();
     assert.equal(w.document.activeElement.dataset.check, 'morot', 'nästa rad får fokus när raden flyttas till vagnen');
+  },
+  async 'svaret på en skrivning försvann: ångrad bock och ändrat nytt recept blir rätt'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const net = {};
+    const w = await t.open(1, '#/', { net });
+    net.lost = true;
+    w.$('[data-toggle-list="a"]').click();
+    await w.go('#/nytt');
+    w.$('#edTitle').value = 'Ny';
+    w.$('.ed-name').value = 'salt';
+    w.submit('#edForm');
+    await tick(900);
+    assert.equal((await t.remote(1)).selections.length, 1, 'servern fick skrivningen');
+    net.lost = false;
+    await w.go('#/redigera/ny');
+    w.$('.ed-name').value = 'peppar';
+    w.submit('#edForm');
+    await w.go('#/');
+    w.$('[data-toggle-list="a"]').click();
+    await tick(1900);
+    const s = await t.remote(1);
+    assert.deepEqual(titles(s), ['A', 'Ny'], 'ingen dubblett');
+    assert.equal(s.recipes.find(r => r.id === 'ny').ingredients[0].name, 'peppar');
+    assert.equal(s.selections.length, 0, 'det borttagna valet kommer inte tillbaka');
+  },
+  async 'ett försenat svar på hämtningen skriver inte över det som redan sparats'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const first = await t.open(1);
+    let release;
+    const w = await t.open(1, '#/', { storage: first.dump(), net: { late: new Promise(r => { release = r; }) } });
+    w.$('[data-toggle-list="a"]').click();
+    await until(async () => (await t.remote(1)).selections.length === 1, 'valet når servern');
+    await tick(60);
+    release();
+    await tick(60);
+    assert.equal(w.local().selections.length, 1);
+  },
+  async 'oläsbar lokal kopia med osparat märke tömmer inte kontot'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const dump = (await t.open(1)).dump();
+    await t.open(1, '#/', { storage: { ...dump, state: '{"recipes":7}', 'sync:dirty': '1' } });
+    await tick(900);
+    assert.deepEqual(titles(await t.remote(1)), ['A']);
   },
 };
 (async () => {
