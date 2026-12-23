@@ -191,6 +191,24 @@ const cases = {
     await k.signIn(1);
     assert.ok(k.$('#logout'), 'inloggning ritar om kontot');
   },
+  async 'recept som försvunnit medan redigeraren stod öppen sparas ändå'(t) {
+    await t.user(1, 'alice', [recipe('b', 'B')]);
+    const w = await t.open(null, '#/redigera/a', { auth: false, storage: { state: JSON.stringify(blob([recipe('a', 'A')])) } });
+    await w.signIn(1);
+    w.submit('#edForm');
+    assert.deepEqual(titles(w.local()), ['A', 'B']);
+  },
+  async 'PIN-inloggning: osparad ändring når servern efter omladdning'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const auth = JSON.stringify({ name: 'alice', token: 'tok-1' });
+    const net = {};
+    const w = await t.open(null, '#/', { storage: { auth }, net });
+    net.down = true;
+    w.$('[data-toggle-list="a"]').click();
+    await tick(900);
+    await t.open(null, '#/', { storage: w.dump() });
+    await until(async () => (await t.remote(1)).selections.length === 1, 'valet når servern');
+  },
   async 'direktlänk till ett publikt recept hämtar flödet'(t) {
     await t.user(6, 'bob', [recipe('soppa', 'Bobs soppa')]);
     const w = await t.open(null, '#/recept/6%7Csoppa');

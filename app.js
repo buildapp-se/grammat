@@ -526,7 +526,7 @@ if (typeof document !== 'undefined') (async function () {
   function syncStatus() {
     if (!loggedIn()) return { cls: '', text: 'Sparas i den här webbläsaren' };
     if (!navigator.onLine || syncError) return { cls: 'is-offline', text: 'Offline · sparas lokalt, synkas sen' };
-    if (pushTimer) return { cls: '', text: 'Sparar…' };
+    if (pushTimer || pushBusy) return { cls: '', text: 'Sparar…' };
     if (lastSynced) return { cls: '', text: 'Synkad ' + lastSynced.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) };
     return { cls: '', text: 'Synkad' };
   }
@@ -2105,8 +2105,9 @@ if (typeof document !== 'undefined') (async function () {
         if (labels.length) recipe.labels = labels;
         const old = oldId && state.recipes.find(r => r.id === oldId);
         if (old && old.src) recipe.src = old.src; // redigerad kopia räknas fortfarande som sparad
-        if (oldId) state.recipes = state.recipes.map(r => r.id === oldId ? recipe : r);
-        else state.recipes.push(recipe);
+        if (old) state.recipes = state.recipes.map(r => r.id === oldId ? recipe : r);
+        else // nytt, eller borttaget på en annan enhet medan redigeraren stod öppen
+          state.recipes.push(recipe);
         location.hash = '#/recept/' + recipe.id;
         save();
       };
@@ -2224,7 +2225,8 @@ if (typeof document !== 'undefined') (async function () {
         resetSync();
         await api('/account', { method: 'DELETE' });
         for (const k of ['sync:acct', 'sync:base', 'sync:dirty']) localStorage.removeItem(k); // det lokala hör inte längre till något konto
-        if (fbUser) await fbUser.delete(); // raderar Firebase-användaren, triggar onAuthStateChanged(null)
+        // Raderar Firebase-användaren, triggar onAuthStateChanged(null). Går det inte: logga ut, annars återskapas kontot vid nästa sparning
+        if (fbUser) await fbUser.delete().catch(async e => { await fb.signOut(fb.auth); throw e; });
         authName = null;
         localStorage.removeItem('authName');
         resetRemoteCaches();
@@ -2457,7 +2459,7 @@ if (typeof document !== 'undefined') (async function () {
       } else if (!legacy) {
         authName = null;
         localStorage.removeItem('authName');
-      }
+      } else if (dirty()) schedulePush(); // resetSync ovan stoppade en väntande skrivning
       render();
     });
   }
