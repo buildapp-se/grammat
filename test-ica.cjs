@@ -43,6 +43,23 @@ const { createTestDb } = require('./test-d1.cjs');
     ['svartpeppar', undefined, undefined, 11654, 9],
   ]);
 
+  // Ett ledigt ICA-namn går inte att ta över
+  const rename = (user, name) => worker.fetch(new Request('https://test.invalid/name', { method: 'PUT', headers: { Authorization: 'Bearer test-only-session-' + user }, body: JSON.stringify({ name }) }), { DB: db });
+  assert.equal((await rename(1, 'patrik')).status, 200, 'eget namn oförändrat');
+  assert.equal((await rename(2, 'julia')).status, 409, 'ledigt men reserverat');
+  assert.equal((await rename(2, 'alicia')).status, 200);
+
+  // Samma sak för ett nytt Firebase-konto: Google-namnet "Julia" ger inte kontonamnet julia
+  const enc = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const now = Math.floor(Date.now() / 1000);
+  const head = enc({ alg: 'RS256', kid: 'k' }) + '.' + enc({ aud: 'grammat-78450', iss: 'https://securetoken.google.com/grammat-78450', sub: 'uid-j', name: 'Julia', iat: now - 5, auth_time: now - 5, exp: now + 600 });
+  const jwt = head + '.' + Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', keys.privateKey, Buffer.from(head))).toString('base64url');
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', keys.publicKey)), kid: 'k' };
+  globalThis.fetch = async () => Response.json({ keys: [jwk] });
+  const fresh = await (await worker.fetch(new Request('https://test.invalid/state', { headers: { Authorization: 'Bearer ' + jwt } }), { DB: db })).json();
+  assert.equal(fresh.name, 'julia1');
+
   assert.deepEqual(parseIngredient('1 1/2 dl grädde'), { name: 'grädde', quantity: 1.5, unit: 'dl' });
   assert.deepEqual(parseIngredient('2-3 vitlöksklyftor'), { name: 'vitlöksklyftor', quantity: 3, unit: 'st' });
   console.log('test-ica OK');

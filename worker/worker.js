@@ -92,7 +92,7 @@ async function createFirebaseUser(env, claims) {
   let base = String(claims.name || '')
     .toLowerCase().replace(/[^a-zåäö0-9_-]+/g, '').slice(0, 16);
   if (base.length < 2) base = 'kock';
-  for (let i = 0; i < 100; i++) {
+  for (let i = ICA_ACCOUNTS.includes(base) ? 1 : 0; i < 100; i++) { // aldrig ett ICA-namn, se PUT /name
     try {
       await env.DB.prepare('INSERT INTO users (name, pin_hash, token, state, firebase_uid) VALUES (?,?,?,?,?)')
         .bind(i ? base + i : base, '', crypto.randomUUID(), '', claims.sub).run();
@@ -249,6 +249,8 @@ export default {
         const name = String(b.name || '').trim().toLowerCase();
         if (!/^[a-zåäö0-9_-]{2,20}$/.test(name)) return json({ error: 'Namn 2–20 tecken (små bokstäver, siffror, - eller _).' }, 400);
         if (name === u.name) return json({ ok: true, name });
+        // Namnet ger åtkomst till ICA-listan: är det ledigt (namnbyte, raderat konto) får ingen annan ta det
+        if (ICA_ACCOUNTS.includes(name)) return json({ error: 'Namnet är upptaget.' }, 409);
         try {
           await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, u.id).run();
         } catch (e) {
