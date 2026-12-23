@@ -461,3 +461,14 @@ import('./worker/worker.js').then(async ({ default: worker }) => {
   assert.strictEqual(sqlite.prepare('SELECT COUNT(*) AS n FROM recipes_index').get().n, 19);
   console.log('Alla test OK (indexet skrivs bara när recepten ändrats)');
 });
+
+// 20. reindex-all.js går att köra och släpper varken egna kategorier, hemliga recept eller sparade kopior
+{
+  const dump = require('path').join(require('os').tmpdir(), 'grammat-reindex-' + process.pid + '.json');
+  const r = (id, extra) => ({ id, title: id, ingredients: [{ name: 'salt' }], ...extra });
+  fs.writeFileSync(dump, JSON.stringify([{ results: [{ id: 1, state: JSON.stringify({ recipes: [r('oppet', { tags: ['Privatkategori'] }), r('hemligt', { private: true }), r('kopia', { src: { owner: 2, id: 'x' } })] }) }] }]));
+  const sql = require('child_process').execFileSync(process.execPath, [__dirname + '/worker/reindex-all.js', dump], { encoding: 'utf8' });
+  fs.unlinkSync(dump);
+  assert.strictEqual(sql.match(/INSERT INTO/g).length, 1);
+  assert.ok(sql.includes("'oppet'") && !/Privatkategori|hemligt|kopia/.test(sql));
+}
