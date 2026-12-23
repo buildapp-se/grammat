@@ -167,6 +167,17 @@ const cases = {
     assert.equal(t.sqlite.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0, 'nyss inloggad: kontot raderas och återskapas inte');
     assert.deepEqual(titles(fresh.local()), ['A'], 'recepten finns kvar lokalt');
   },
+  async 'inbjudningslänk hos en inloggad skickar ingen förfrågan av sig själv'(t) {
+    await t.user(1, 'alice', []);
+    await t.user(2, 'bob', []);
+    const w = await t.open(1, '#/hej/bob');
+    await tick(100);
+    assert.ok(!w.requests.includes('POST /friend-requests'), 'inget skickat');
+    assert.ok(w.$('[data-invite-add="bob"]'), 'knappen finns');
+    const guest = await t.open(null, '#/hej/bob');
+    await guest.signIn(1);
+    assert.ok(guest.requests.includes('POST /friend-requests'), 'utloggad som loggar in via länken: skickas som förut');
+  },
 };
 (async () => {
   let failed = 0;

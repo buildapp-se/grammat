@@ -485,6 +485,7 @@ if (typeof document !== 'undefined') (async function () {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let fb = null;                 // Firebase-modulen (window.fb), null tills CDN-laddningen är klar
+  let authKnown = false;         // Firebase har svarat: först då vet vi att någon är utloggad
   let fbUser = null;             // inloggad Firebase-användare
   let legacy = JSON.parse(localStorage.getItem('auth') || 'null'); // gammalt namn+PIN-konto (utfasas)
   let authName = localStorage.getItem('authName') || (legacy ? legacy.name : null); // D1-namnet, sätts av /state
@@ -993,7 +994,7 @@ if (typeof document !== 'undefined') (async function () {
     if (!connections.friends.length && !pending) {
       return head + `<div class="empty-state">
         <div class="empty-title">Inga vänner ännu</div>
-        <p>Skicka din inbjudningslänk, så blir ni vänner direkt när personen loggat in. Vänner ser varandras offentliga recept, aldrig hemliga.</p>
+        <p>Skicka din inbjudningslänk, så får du en vänförfrågan att acceptera när personen loggat in. Vänner ser varandras offentliga recept, aldrig hemliga.</p>
         <p class="action-row"><button class="btn btn-ink" type="button" data-copy-invite>Kopiera min inbjudningslänk</button></p>
       </div>`;
     }
@@ -1047,13 +1048,13 @@ if (typeof document !== 'undefined') (async function () {
     const shown = inviteShowAll ? recipes : recipes.slice(0, 3);
     const initial = name.slice(0, 1).toUpperCase();
     const own = loggedIn() && authName === name;
-    if (!loggedIn()) { try { sessionStorage.setItem('grammat:invite', name); } catch (e) { /* privat läge */ } }
+    if (authKnown && !loggedIn()) { try { sessionStorage.setItem('grammat:invite', name); } catch (e) { /* privat läge */ } }
     const actions = !loggedIn()
       ? `<div class="invite-actions">
           <button class="btn btn-ink btn-block" id="googleLogin" type="button">Fortsätt med Google</button>
           <a class="btn btn-ghost btn-block" href="#/konto">Använd e-post och lösenord</a>
           <p id="authError" class="warn" hidden></p>
-          <p class="hint">Ni blir vänner direkt när du loggat in.</p>
+          <p class="hint">När du loggat in skickas en vänförfrågan till ${esc(name)}.</p>
         </div>`
       : own
         ? `<div class="invite-actions"><p class="hint">Det här är din egen inbjudningslänk.</p><button class="btn btn-ink btn-block" type="button" data-copy-invite>Kopiera min inbjudningslänk</button></div>`
@@ -2405,6 +2406,7 @@ if (typeof document !== 'undefined') (async function () {
     fb.onAuthStateChanged(fb.auth, async user => {
       resetSync();
       const pin = acct();
+      authKnown = true;
       fbUser = user;
       if (user) {
         if (legacy) {
