@@ -1144,7 +1144,7 @@ if (typeof document !== 'undefined') (async function () {
       const k = keyOf(ing.name);
       const isStruck = mine && struckKeys.includes(k);
       const attr = mine ? ` data-ing="${esc(k)}" style="view-transition-name:ing-${i}"` : '';
-      const row = `<tr class="ing-row${isStruck ? ' struck' : ''}"${attr}><td>${isStruck ? '<span class="tick">✓</span>' : ''}${esc(ing.name)}</td><td class="num">${esc(fmtIngredient(ing, f))}${convLink(ing)}</td></tr>`;
+      const row = `<tr class="ing-row${isStruck ? ' struck' : ''}"${attr}><td>${isStruck ? '<span class="tick">✓</span>' : ''}${mine ? `<button type="button" class="ing-btn" data-ing-btn="${esc(k)}" aria-pressed="${isStruck}">${esc(ing.name)}</button>` : esc(ing.name)}</td><td class="num">${esc(fmtIngredient(ing, f))}${convLink(ing)}</td></tr>`;
       if (isStruck) { struckRows.push({ row, order: struckKeys.indexOf(k) }); return; }
       if ((ing.group || null) !== lastGroup) { lastGroup = ing.group || null; if (lastGroup) rows += `<tr class="ing-group"><td colspan="2">${esc(lastGroup)}</td></tr>`; }
       rows += row;
@@ -1815,11 +1815,29 @@ if (typeof document !== 'undefined') (async function () {
   let headMoreItems = null;
   function setHeadMore(html, title) { headMoreItems = html ? { html, title } : null; }
 
+  // Omritningen byter ut hela vyn och fokus hamnade på sidans början, så med tangentbord fick man tabba
+  // om från början efter varje bock. Samma knapp får tillbaka fokus. En bockad rad flyttar till den
+  // hopfällda vagnen, då tar raden som kom i dess ställe över.
+  function focusKeeper() {
+    const el = document.activeElement;
+    if (!el || !$('#view').contains(el) || !el.matches('button, a, [type=checkbox]')) return null;
+    const attr = [...el.attributes].find(a => a.name === 'id' || a.name.startsWith('data-'));
+    if (!attr) return null;
+    const all = () => [...$('#view').querySelectorAll(`[${attr.name}]`)].filter(x => !x.closest('details:not([open])'));
+    const at = all().indexOf(el);
+    return () => {
+      const now = all();
+      const to = now.find(x => x.getAttribute(attr.name) === attr.value) || (attr.name === 'data-check' && now[Math.min(at, now.length - 1)]);
+      if (to) to.focus({ preventScroll: true });
+    };
+  }
+
   let renderedHash = null;
   function render() {
     const h = location.hash || '#/';
     // Bakgrundsladdningar (inloggning, flöden) ritar om: ett halvskrivet formulär på samma sida får stå kvar
     if (h === renderedHash && ($('#edForm, #importForm') || (!loggedIn() && $('#emailForm')))) { renderNav(); return; }
+    const sameHash = h === renderedHash;
     renderedHash = h;
     headMoreItems = null;
     const cook = h.match(/^#\/recept\/([^/]+)\/laga\/(\d+)$/);
@@ -1852,9 +1870,11 @@ if (typeof document !== 'undefined') (async function () {
     else if (h === '#/allas') html = viewAllasRecept();
     else if (guideMatch) html = viewGuide(guideMatch[1] || 'sousvide', guideMatch[2] && decodeURIComponent(guideMatch[2]), guideMatch[3] && decodeURIComponent(guideMatch[3]));
     else html = viewCatalog();
+    const refocus = sameHash ? focusKeeper() : null;
     $('#view').innerHTML = html;
     renderNav();
     bind();
+    if (refocus) refocus();
     syncWakeLock();
     rememberRoute(h);
   }

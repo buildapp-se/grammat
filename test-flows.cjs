@@ -200,6 +200,22 @@ const cases = {
     const none = await t.open(null, '#/recept/6%7Cborta');
     await until(() => none.text().includes('Receptet finns inte'), 'okänt recept');
   },
+  async 'tangentbord: ingredienser är knappar och fokus finns kvar efter omritning'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A', { ingredients: ['lök', 'morot', 'salt'].map(name => ({ name, cat: 'grönt', amount: 100, unit: 'g' })) })]);
+    const w = await t.open(1, '#/recept/a');
+    const btn = () => [...w.document.querySelectorAll('.ing-btn')].find(b => b.textContent === 'lök');
+    btn().focus();
+    btn().click();
+    assert.equal(btn().getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(w.local().struck.a, ['lök']);
+    assert.equal(w.document.activeElement, btn());
+    btn().click();
+    w.$('[data-toggle-list]').click();
+    await w.go('#/lista');
+    w.$('[data-check="lök"]').focus();
+    w.$('[data-check="lök"]').click();
+    assert.equal(w.document.activeElement.dataset.check, 'morot', 'nästa rad får fokus när raden flyttas till vagnen');
+  },
 };
 (async () => {
   let failed = 0;
