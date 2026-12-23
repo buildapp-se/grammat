@@ -191,6 +191,15 @@ const cases = {
     await k.signIn(1);
     assert.ok(k.$('#logout'), 'inloggning ritar om kontot');
   },
+  async 'direktlänk till ett publikt recept hämtar flödet'(t) {
+    await t.user(6, 'bob', [recipe('soppa', 'Bobs soppa')]);
+    const w = await t.open(null, '#/recept/6%7Csoppa');
+    await until(() => w.text().includes('Bobs soppa'), 'receptet');
+    const c = await t.open(null, '#/recept/6%7Csoppa/laga/1');
+    await until(() => c.$('#cook'), 'köksläget');
+    const none = await t.open(null, '#/recept/6%7Cborta');
+    await until(() => none.text().includes('Receptet finns inte'), 'okänt recept');
+  },
 };
 (async () => {
   let failed = 0;

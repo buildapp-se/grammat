@@ -1111,10 +1111,17 @@ if (typeof document !== 'undefined') (async function () {
     return sel ? sel.portions : (previewPortions[id] || r.portions);
   }
 
+  // Direktlänk eller omladdning: publika recept finns först när flödet är hämtat
+  function missingRecipe() {
+    if (allasList !== null || allasLoadError) return `<p class="empty">${allasLoadError ? 'Kunde inte ladda receptet just nu.' : 'Receptet finns inte.'}</p>`;
+    loadAllas();
+    return '<p class="hint">Laddar receptet …</p>';
+  }
+
   function viewRecipe(id) {
     id = localRecipeId(id);
     const r = findRecipe(id);
-    if (!r) return '<p class="empty">Receptet finns inte.</p>';
+    if (!r) return missingRecipe();
     const mine = state.recipes.some(x => x.id === id);
     const sel = mine ? selFor(id) : null;
     const portions = portionsFor(r, id);
@@ -1187,7 +1194,8 @@ if (typeof document !== 'undefined') (async function () {
   function viewCook(id, n) {
     id = localRecipeId(id);
     const r = findRecipe(id);
-    if (!r || !r.steps.length) return '<p class="empty">Receptet finns inte.</p>';
+    if (!r) return missingRecipe();
+    if (!r.steps.length) return '<p class="empty">Receptet finns inte.</p>';
     const total = r.steps.length;
     n = Math.min(Math.max(1, n), total);
     const portions = portionsFor(r, id);
