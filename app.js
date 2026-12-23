@@ -76,7 +76,7 @@ function fmtNum(n) {
   return dec ? grouped + ',' + dec : grouped;
 }
 
-function fmtCount(n) { return fmtNum(Math.round(n * 2) / 2); }
+function fmtCount(n) { return fmtNum(Math.max(0.5, Math.round(n * 2) / 2)); } // aldrig "~0 krm"
 
 // ponytail: kryddmått/tsk/msk-gissning för småmängder skafferivaror man inte vill väga upp.
 // Antar densitet ~1 g/ml (stämmer ungefär för salt/kryddpulver, inte exakt för flingiga örter) - ren display, ingen datamigrering.
@@ -110,7 +110,7 @@ function icaItems(items, extras, checked) {
     if (!(it.amount > 0)) out.push({ name: it.name });
     else if (it.count > 0) out.push({ name: it.name, quantity: Math.max(0.5, Math.round(it.count * 2) / 2), unit: it.countUnit || 'st' });
     else if (hint) out.push({ name: it.name, quantity: Number(hint.split(' ')[0].replace(',', '.')), unit: hint.split(' ')[1] });
-    else out.push({ name: it.name, quantity: roundNum(it.amount), unit: it.unit });
+    else out.push(roundNum(it.amount) > 0 ? { name: it.name, quantity: roundNum(it.amount), unit: it.unit } : { name: it.name });
   }
   for (const ex of extras) if (!done.has('extra:' + ex.id)) out.push({ name: ex.text });
   return out;

@@ -426,3 +426,9 @@ import('./worker/worker.js').then(async ({ default: worker }) => {
 // Tider i steg: svenska ord är inga timmar, bråk läses rätt
 assert.deepStrictEqual(stepTimers('Koka 2 hönsägg och 3 hårdkokta'), []);
 assert.deepStrictEqual(stepTimers('Vila 1/2 timme, sedan 1 1/2 tim eller 1,5 h').map(t => t.minutes), [30, 90]);
+
+// Pyttesmå mängder: noll nekas av workern och fällde hela sändningen till ICA
+assert.deepStrictEqual(icaItems([
+  { key: 'salt', name: 'salt', amount: 0.17, unit: 'g', count: 0, cat: 'skafferi' },
+  { key: 'saffran', name: 'saffran', amount: 0.03, unit: 'g', count: 0, cat: 'övrigt' },
+], [], []), [{ name: 'salt', quantity: 0.5, unit: 'krm' }, { name: 'saffran' }]);
