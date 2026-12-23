@@ -109,7 +109,8 @@ async function createFirebaseUser(env, claims) {
 
 // Skriver om ägarens rader i recipes_index från state-bloben (privata recept hoppas över,
 // de kan aldrig läcka via flöden). saves-tabellen är sanningen för saves_count.
-// ponytail: DELETE+INSERT allt per PUT, diffa först om skrivvolymen börjar kosta.
+// Skrivs bara om när recepten ändrats (PUT /state): en bock i listan skrev annars om hela indexet,
+// och D1:s dagsgräns för skrivna rader delas av alla projekt på kontot.
 // Klienten normaliserar (normalizeState) men en rå PUT mot API:t gör det inte. Fälten
 // nedan renderas hos ALLA besökare via /feed, så typerna tvingas serverside: en sträng
 // i portions/unit blev annars aktiv HTML i andras webbläsare.
@@ -284,9 +285,11 @@ export default {
           let s;
           try { s = JSON.parse(body); } catch (e) { return stateJson({ error: 'Ogiltig data.' }, 400); }
           if (!s || typeof s !== 'object' || !Array.isArray(s.recipes)) return stateJson({ error: 'Ogiltig data.' }, 400);
+          const before = u.state ? JSON.parse(u.state).recipes : null;
+          const same = JSON.stringify(before) === JSON.stringify(s.recipes);
           await env.DB.batch([
             env.DB.prepare('UPDATE users SET state = ? WHERE id = ?').bind(JSON.stringify(s), u.id),
-            ...reindexStmts(env, u.id, s.recipes),
+            ...(same ? [] : reindexStmts(env, u.id, s.recipes)),
           ]);
           return stateJson({ ok: true });
         }

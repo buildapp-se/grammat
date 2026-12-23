@@ -444,3 +444,20 @@ import('./worker/worker.js').then(async ({ default: worker }) => {
   for (const path of ['/feed', '/allas-recept']) assert.deepStrictEqual((await call(path)).map(r => [r.id, r.portions, r.steps]), [['bra', 4, []]], path);
   console.log('Alla test OK (felformade recept indexeras inte)');
 });
+
+// 19. PUT /state rör indexet bara när recepten ändrats
+import('./worker/worker.js').then(async ({ default: worker }) => {
+  const { db, sqlite } = require('./test-d1.cjs').createTestDb();
+  sqlite.prepare('INSERT INTO users (id,name,pin_hash,token) VALUES (?,?,?,?)').run(1, 'alice', '', 'tok');
+  const recipes = Array.from({ length: 20 }, (_, i) => ({ id: 'r' + i, title: 'R' + i, ingredients: [{ name: 'salt' }] }));
+  const rows = async state => {
+    const n = () => sqlite.prepare('SELECT total_changes() AS n').get().n, before = n();
+    await worker.fetch(new Request('https://test.invalid/state', { method: 'PUT', headers: { Authorization: 'Bearer tok' }, body: JSON.stringify(state) }), { DB: db });
+    return n() - before;
+  };
+  assert.strictEqual(await rows({ recipes, checked: [] }), 21, 'första sparningen: konto + 20 indexrader');
+  assert.strictEqual(await rows({ recipes, checked: ['salt'] }), 1, 'en bock skriver bara kontoraden');
+  assert.strictEqual(await rows({ recipes: recipes.slice(1), checked: [] }), 40, 'borttaget recept: indexet skrivs om');
+  assert.strictEqual(sqlite.prepare('SELECT COUNT(*) AS n FROM recipes_index').get().n, 19);
+  console.log('Alla test OK (indexet skrivs bara när recepten ändrats)');
+});
