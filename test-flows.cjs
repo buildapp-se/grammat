@@ -131,6 +131,14 @@ const cases = {
     await tick(60);
     assert.deepEqual(w.local().selections.map(s => s.id), ['a']);
   },
+  async 'redigering behåller grupp, vattenflagga och styckenhet'(t) {
+    const ings = [{ name: 'vatten', cat: 'övrigt', amount: 500, unit: 'ml', skipList: true }, { name: 'vitlök', cat: 'grönt', amount: 10, unit: 'g', count: 2, countUnit: 'klyftor', group: 'Sås' }];
+    await t.user(1, 'alice', [recipe('a', 'A', { ingredients: ings })]);
+    const w = await t.open(1, '#/redigera/a');
+    await until(() => w.$('#edForm'), 'redigeraren');
+    w.submit('#edForm');
+    assert.deepEqual(w.local().recipes[0].ingredients, ings);
+  },
 };
 (async () => {
   let failed = 0;

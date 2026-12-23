@@ -1300,14 +1300,15 @@ if (typeof document !== 'undefined') (async function () {
     // ungefärligt styckantal på rad 3 (bara när enheten är g eller ml).
     const rowHtml = (ing = {}) => {
       const unit = ing.toTaste ? 'smak' : (ing.unit || 'g');
-      return `<div class="ed-row">
+      // data-*: fält som saknar inmatning men måste överleva en ändring
+      return `<div class="ed-row"${ing.skipList ? ' data-skip="1"' : ''}${ing.group ? ` data-group="${esc(ing.group)}"` : ''} data-count-unit="${esc(ing.countUnit || 'st')}">
       <div class="ed-line1"><input type="text" class="ed-name" placeholder="ingrediens" value="${esc(ing.name || '')}" maxlength="80" aria-label="Ingrediens"><button type="button" class="ed-remove" aria-label="Ta bort raden">✕</button></div>
       <div class="ed-line2">
         <input type="number" class="ed-amount" placeholder="mängd" value="${ing.amount != null ? ing.amount : ''}" min="0" step="any" inputmode="decimal" aria-label="Mängd"${unit === 'smak' ? ' disabled' : ''}>
         <select class="ed-unit" aria-label="Enhet"><option value="g"${unit === 'g' ? ' selected' : ''}>g</option><option value="ml"${unit === 'ml' ? ' selected' : ''}>ml</option><option value="smak"${unit === 'smak' ? ' selected' : ''}>efter smak</option></select>
         <select class="ed-cat" aria-label="Avdelning"><option value="" disabled${ing.cat ? '' : ' selected'}>Avdelning</option>${CATS.map(c => `<option value="${c}"${ing.cat === c ? ' selected' : ''}>${CAT_LABELS[c]}</option>`).join('')}</select>
       </div>
-      <div class="ed-line3"${unit === 'smak' ? ' hidden' : ''}><span>Ungefär</span><input type="number" class="ed-count" value="${ing.count != null ? ing.count : ''}" min="0" step="any" inputmode="decimal" aria-label="Ungefärligt antal"><span>st (valfritt)</span></div>
+      <div class="ed-line3"${unit === 'smak' ? ' hidden' : ''}><span>Ungefär</span><input type="number" class="ed-count" value="${ing.count != null ? ing.count : ''}" min="0" step="any" inputmode="decimal" aria-label="Ungefärligt antal"><span>${esc(ing.countUnit || 'st')} (valfritt)</span></div>
     </div>`;
     };
     const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, 'sv'));
@@ -2045,7 +2046,9 @@ if (typeof document !== 'undefined') (async function () {
           const ing = { name, cat: row.querySelector('.ed-cat').value || 'övrigt' };
           if (amount !== '') { ing.amount = Number(amount); ing.unit = unit; }
           else ing.toTaste = true;
-          if (count !== '') { ing.count = Number(count); ing.countUnit = 'st'; }
+          if (count !== '') { ing.count = Number(count); ing.countUnit = row.dataset.countUnit; }
+          if (row.dataset.skip) ing.skipList = true;
+          if (row.dataset.group) ing.group = row.dataset.group;
           return ing;
         }).filter(Boolean);
         if (!ingredients.length) { alert('Minst en ingrediens behövs.'); return; }
