@@ -114,6 +114,11 @@ async function createFirebaseUser(env, claims) {
 // nedan renderas hos ALLA besökare via /feed, så typerna tvingas serverside: en sträng
 // i portions/unit blev annars aktiv HTML i andras webbläsare.
 // countUnit är fri text ("klyftor", "burk") och kan inte typas, den escapas vid render.
+// Det här ritas hos alla: en post med fel form (titel som tal, ingrediens utan namn) kraschade
+// Allas recept för varje besökare. Sådana indexeras inte. src = sparad kopia, originalägaren har den redan.
+export const isIndexable = r => Boolean(r && typeof r === 'object' && r.private !== true && !r.src && r.id
+  && typeof r.title === 'string' && r.title.trim()
+  && Array.isArray(r.ingredients) && r.ingredients.every(i => i && typeof i.name === 'string' && i.name.trim()));
 export function sanitizeIndexed(r) {
   const { tags, ...pub } = r; // egna kategorier är privata, når aldrig flöden
   return {
@@ -123,15 +128,14 @@ export function sanitizeIndexed(r) {
     labels: Array.isArray(r.labels) ? LABELS.filter(l => r.labels.includes(l)) : [],
     portions: Number.isFinite(+r.portions) && +r.portions >= 1 ? Math.round(+r.portions) : 4,
     ingredients: r.ingredients.map(i => ({ ...i, unit: i && i.unit === 'ml' ? 'ml' : 'g' })),
+    steps: Array.isArray(r.steps) ? r.steps.filter(s => typeof s === 'string') : [],
   };
 }
 
 function reindexStmts(env, ownerId, recipes) {
   const stmts = [env.DB.prepare('DELETE FROM recipes_index WHERE owner_id = ?').bind(ownerId)];
   for (const r of recipes) {
-    // r.src = sparad kopia av någon annans recept: originalägarens index har den redan
-    if (r.private === true || r.src || !r.id || !r.title) continue;
-    if (!Array.isArray(r.ingredients)) continue;
+    if (!isIndexable(r)) continue;
     const safe = sanitizeIndexed(r);
     stmts.push(env.DB.prepare(
       `INSERT INTO recipes_index (owner_id, id, title, course, visibility, saves_count, data)
@@ -263,9 +267,7 @@ export default {
           try { s = JSON.parse(row.state); } catch (e) { continue; }
           if (!s || !Array.isArray(s.recipes)) continue;
           for (const r of s.recipes) {
-            if (r.private === true) continue;
-            const { tags, ...pub } = r; // egna kategorier är privata, når aldrig flöden
-            out.push({ ...pub, owner: row.name });
+            if (isIndexable(r)) out.push({ ...sanitizeIndexed(r), owner: row.name });
           }
         }
         return json(out);

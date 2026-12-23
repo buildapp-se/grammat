@@ -432,3 +432,15 @@ assert.deepStrictEqual(icaItems([
   { key: 'salt', name: 'salt', amount: 0.17, unit: 'g', count: 0, cat: 'skafferi' },
   { key: 'saffran', name: 'saffran', amount: 0.03, unit: 'g', count: 0, cat: 'övrigt' },
 ], [], []), [{ name: 'salt', quantity: 0.5, unit: 'krm' }, { name: 'saffran' }]);
+
+// 18. Rå PUT med fel form når varken /feed eller /allas-recept, övriga recept gör det
+import('./worker/worker.js').then(async ({ default: worker }) => {
+  const { db, sqlite } = require('./test-d1.cjs').createTestDb();
+  sqlite.prepare('INSERT INTO users (id,name,pin_hash,token) VALUES (?,?,?,?)').run(1, 'alice', '', 'tok');
+  const call = async (path, opts = {}) => (await worker.fetch(new Request('https://test.invalid' + path, { headers: { Authorization: 'Bearer tok' }, ...opts }), { DB: db })).json();
+  const ok = [{ name: 'salt' }];
+  await call('/state', { method: 'PUT', body: JSON.stringify({ recipes: [null, { id: 'tal', title: 7, ingredients: ok }, { id: 'namnlos', title: 'X', ingredients: [{}] },
+    { id: 'kopia', title: 'Kopia', src: { owner: 9, id: 'x' }, ingredients: ok }, { id: 'bra', title: 'Bra', portions: '<b>', ingredients: ok, steps: 'x' }] }) });
+  for (const path of ['/feed', '/allas-recept']) assert.deepStrictEqual((await call(path)).map(r => [r.id, r.portions, r.steps]), [['bra', 4, []]], path);
+  console.log('Alla test OK (felformade recept indexeras inte)');
+});
