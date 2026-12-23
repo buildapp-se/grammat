@@ -139,6 +139,21 @@ const cases = {
     w.submit('#edForm');
     assert.deepEqual(w.local().recipes[0].ingredients, ings);
   },
+  async 'sparat utan konto: källan följer med, och bocken tar bort receptet'(t) {
+    await t.user(5, 'grammat', [recipe('kebab', 'Kebab')]);
+    await t.user(6, 'bob', [recipe('soppa', 'Bobs soppa')]);
+    const w = await t.open(null, '#/allas');
+    await until(() => w.$('[data-add-allas="6|soppa"]'), 'flödet');
+    w.$('[data-add-allas="6|soppa"]').click();
+    assert.deepEqual(w.local().recipes[0].src, { owner: 6, id: 'soppa' });
+    w.$('[data-remove-allas="6|soppa"]').click();
+    assert.equal(w.local().recipes.length, 0);
+    // äldre kopia av ett startrecept, sparad utan src
+    const old = await t.open(null, '#/allas', { storage: { state: JSON.stringify(blob([recipe('kebab', 'Kebab')])) } });
+    await until(() => old.$('[data-remove-allas="5|kebab"]'), 'bocken');
+    old.$('[data-remove-allas="5|kebab"]').click();
+    assert.equal(old.local().recipes.length, 0, 'bocken gör något');
+  },
 };
 (async () => {
   let failed = 0;

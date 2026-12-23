@@ -1948,8 +1948,8 @@ if (typeof document !== 'undefined') (async function () {
       if (!r || mineForPublic(r) || (authName && r.owner === authName)) return;
       const copy = normalizeState({ recipes: [r] }, true).recipes[0]; // främmande data: bara kända fält följer med
       if (state.recipes.some(x => x.id === copy.id)) copy.id = slugify(copy.title, state.recipes.map(x => x.id));
-      if (loggedIn() && Number.isInteger(r.ownerId)) {
-        copy.src = { owner: r.ownerId, id: r.id };
+      if (Number.isInteger(r.ownerId)) copy.src = { owner: r.ownerId, id: r.id }; // även utan konto, annars publiceras kopian som egen efter inloggning
+      if (copy.src && loggedIn()) {
         api('/save', { method: 'POST', body: JSON.stringify({ ownerId: r.ownerId, recipeId: r.id }) }).catch(() => {});
         r.saves = (r.saves || 0) + 1;
       }
@@ -1958,7 +1958,9 @@ if (typeof document !== 'undefined') (async function () {
     });
     view.querySelectorAll('[data-remove-allas]').forEach(b => b.onclick = () => {
       const key = b.dataset.removeAllas;
-      const r = state.recipes.find(x => x.src ? x.src.owner + '|' + x.src.id === key : 'starter|' + x.id === key || x.id === key);
+      const row = allPublicRows().find(x => publicRowKey(x) === key);
+      const r = state.recipes.find(x => x.src ? x.src.owner + '|' + x.src.id === key : 'starter|' + x.id === key || x.id === key)
+        || (row && state.recipes.find(x => !x.src && x.id === row.id)); // äldre kopia utan src, se mineForPublic
       if (!r) return;
       // Kopian kan vara redigerad, så ett klick på ✓ får inte vara slutgiltigt: allt läggs
       // tillbaka vid Ångra, och sparräknaren på servern rörs först när ångra-fönstret gått ut.
