@@ -495,8 +495,8 @@ if (typeof document !== 'undefined') (async function () {
   let starter = [];
   let nutrients = {};
   // versionsquery av samma skäl som app.js i index.html: Cloudflare-edgecachen har lång max-age
-  try { starter = await (await fetch('starter.json?v=steps-20260804')).json(); } catch (e) { /* offline utan cache */ }
-  try { nutrients = await (await fetch('nutrients.json')).json(); } catch (e) { /* offline utan cache */ }
+  const getJson = (url, fallback) => fetch(url).then(r => r.json()).catch(() => fallback); // offline utan cache: fallback
+  [starter, nutrients] = await Promise.all([getJson('starter.json?v=steps-20260804', starter), getJson('nutrients.json', nutrients)]);
   if (!state) state = { recipes: [], selections: [], extras: [], checked: [], struck: {} };
   try { state = normalizeState(state, true); } catch (e) { state = { recipes: [], selections: [], extras: [], checked: [], struck: {} }; }
 
