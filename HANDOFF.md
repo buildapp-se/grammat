@@ -337,7 +337,7 @@ Cross-project run from elwyn-dash with aifabriken `tools/audit-suite.ts` (header
 Gren `kvot3/2026-12-23` från origin/main, worktree `C:\dev\_wt\grammat-1223e`. Inget är pushat, mergat eller deployat, ingen produktionsdata är rörd. Fynden med commit står i BACKLOG under samma datum.
 
 - **Vid deploy:** ta D1-export, deploya workern och pusha sedan frontend. Ingen migrering behövs, gammal och ny del fungerar med varandra. `app.js?v=dataskydd-20261223`.
-- **Lokala `main` har en egen opushad commit** (b44f61c, osäkra värden i guiden). Grenen utgår från origin/main, så versionsraden i `index.html` och HANDOFF ger konflikt när båda ska in: behåll båda sessionerna och sätt en ny versionsnyckel.
+- **Lokala `main` har en egen opushad commit** (b44f61c, osäkra värden i guiden). Grenen utgår från origin/main, så det blir konflikt när båda ska in (prövat med `git merge-tree`): exportraden i `app.js` (behåll `isUnverified` och `mergeStates`), slutet av `test.js` och HANDOFF (behåll båda) och versionsraden i `index.html` (ny nyckel).
 - **Indexet** skrivs nu bara om när recepten ändrats. Redan indexerade rader får den nya kontrollen först då, eller med `worker/reindex-all.js`.
 - **Namnen patrik och julia** kan inte tas, inte heller tillbaka efter ett eget namnbyte. Det görs i så fall i D1.
 - **Tester:** `node test-flows.cjs` är ny (jsdom, samma installation som `test-ui.cjs`). Alla fem testfilerna gröna. Chrome headless mot lokal server med låtsas-API, 393 och 1280 px: inga sidfel, ingen sidscroll, oförändrad radhöjd.
