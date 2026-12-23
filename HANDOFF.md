@@ -6,7 +6,7 @@ nextAction: Ägaren provar vänförfrågan mellan två riktiga konton på builda
 blockers:
   - OAuth-branding kräver Google Cloud Console med lösenordsinloggning, en agent kan inte göra det steget
   - Legacy-PIN kan inte rensas förrän julia och hans loggat in via Firebase
-reviewedAt: 2026-11-02
+reviewedAt: 2026-12-23
 ---
 **2026-11-02:** kontaktadressen är nu `kontakt@buildapp.se` (förut `kontakt@orgutveckling.se`). Integritetstexten version 1.4.
 
@@ -331,3 +331,14 @@ Cross-project audit run from elwyn-dash (session 5 in the daily note). Results w
 ## Automated audit batch, 2026-10-06
 
 Cross-project run from elwyn-dash with aifabriken `tools/audit-suite.ts` (headers, npm audit, secrets, Actions, markup, axe at one mobile viewport; TLS and Lighthouse not run). Results are the `(automated)` lines under `## Audits` in CONTEXT.md, findings under `## Granskning 2026-10-06` in BACKLOG.md. Markup pass and axe clean on the start page (manual review outstanding); npm audit blocked (no lockfile in `worker/`). `.gitleaksignore` gained the worktree fingerprint of the already reviewed public Firebase apiKey; secrets now pass. Headers fail is the shared buildapp.se CSP without `script-src` (zone Transform Rule, owned by elwyn-dash `docs/security.md` §Open 11), not something this repository can fix. No application code or deployment changed. `reviewedAt` was left alone: the goal and next action above were not reviewed.
+
+## Session 2026-12-23: genomläsning av hela koden (klar, väntar på Patriks ja)
+
+Gren `kvot3/2026-12-23` från origin/main, worktree `C:\dev\_wt\grammat-1223e`. Inget är pushat, mergat eller deployat, ingen produktionsdata är rörd. Fynden med commit står i BACKLOG under samma datum.
+
+- **Vid deploy:** ta D1-export, deploya workern och pusha sedan frontend. Ingen migrering behövs, gammal och ny del fungerar med varandra. `app.js?v=dataskydd-20261223`.
+- **Lokala `main` har en egen opushad commit** (b44f61c, osäkra värden i guiden). Grenen utgår från origin/main, så versionsraden i `index.html` och HANDOFF ger konflikt när båda ska in: behåll båda sessionerna och sätt en ny versionsnyckel.
+- **Indexet** skrivs nu bara om när recepten ändrats. Redan indexerade rader får den nya kontrollen först då, eller med `worker/reindex-all.js`.
+- **Namnen patrik och julia** kan inte tas, inte heller tillbaka efter ett eget namnbyte. Det görs i så fall i D1.
+- **Tester:** `node test-flows.cjs` är ny (jsdom, samma installation som `test-ui.cjs`). Alla fem testfilerna gröna. Chrome headless mot lokal server med låtsas-API, 393 och 1280 px: inga sidfel, ingen sidscroll, oförändrad radhöjd.
+- **Inte provat:** riktig Firebase-inloggning, riktig telefon, produktion, `wrangler deploy --dry-run`. Diffen är granskad av samma session, inte av en fristående granskare.

@@ -36,7 +36,10 @@ Full arkitektur står i `docs/PROJECT.md`, v2-planen i `docs/ARKITEKTUR.md`.
 
 ## Constraints
 
-- Sista skrivning vinner vid synk. Det är acceptabelt eftersom varje lista har en ägare.
+- Sista skrivning vinner vid synk medan appen har kontakt. Det är acceptabelt eftersom varje lista har
+  en ägare. Osparade ändringar (utan nät, stängd flik) slås däremot ihop post för post med serverns
+  state vid nästa hämtning (`mergeStates` i `app.js`), och inget skrivs till servern förrän kontots
+  state är hämtad. `sync:acct`, `sync:base` och `sync:dirty` i localStorage bär läget.
 - Summering av ingredienser kräver identisk stavning mellan recept.
 - Ingen e-post och ingen självservice för återställning av PIN.
 - Cloudflares edgecache har lång `max-age`, så `app.js` kan serveras gammal i upp till
@@ -76,7 +79,7 @@ Saknas den första svarar Google `400 redirect_uri_mismatch` och ingen kan logga
 ## Audits
 Read by the cockpit Audits tab. One `- Label: YYYY-MM-DD, result` per check; conventions in elwyn-dash `docs/security.md`.
 
-- OWASP Top 10: 2026-10-30, warn, code review (Mistral Large, reviewed by Claude), no live probe; 0 high: feed XSS via source fixed in client, committed token did not match production and system account token rotated 2026-10-30; 2 medium open, BACKLOG
+- OWASP Top 10: 2026-12-23, warn, code read of client and worker plus local tests, no live probe; checked A01 access control, A03 injection, A04 design, A07 authentication, A08 data integrity; 4 medium found and fixed on local branch kvot3/2026-12-23 (upload to wrong account, malformed recipe breaks the public feed, ICA account name claimable, account recreated after deletion), not deployed; open: no script-src in the zone CSP
 - Headers: 2026-09-16, pass, 6 of 6 on buildapp.se via a host-scoped Transform Rule on the zone, measured after the change
 - Search Console: 2026-09-15, warn, unknown to Google, noindex removed and added to submitted sitemap
 - TLS: 2026-09-16, pass, SSL Labs A+ on buildapp.se, TLS 1.2 minimum and HSTS since today

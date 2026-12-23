@@ -74,3 +74,19 @@ Fynd från den automatiska sviten (aifabriken `tools/audit-suite.ts`: headers, n
 - [x] (rättad 2026-10-30) P1 `GET /allas-recept` (`worker/worker.js:244-255`) skickar `tags` från alla konton, trots beslutet att egna kategorier är privata. Stryk fälten eller ta bort endpointen och klientens fallback.
 - [x] (rättad 2026-10-30) P2 `recipe.source` valideras inte på servern (`sanitizeIndexed`). Klienten är rättad, servern bör också köra `safeUrl`.
 - [x] (rättad 2026-10-31) P2 CORS `*` på alla API-svar och ingen `Cache-Control: no-store` på `/state`; ingen `script-src` i zonens CSP.
+
+## Genomläsning 2026-12-23 (grenen `kvot3/2026-12-23`, inte pushad eller deployad)
+
+Alla rättade punkter återskapades först med ett test eller en mätning mot gamla koden.
+
+- [x] P0 Ett recept med bara blanksteg som namn tömde hela kontot vid nästa laddning (35dc1f0).
+- [x] P0 Bockar och ändringar gjorda utan nät försvann vid omladdning. En misslyckad hämtning följd av nät skrev föregående kontos recept över det inloggade kontots, och ett nytt konto i samma webbläsare fick föregåendes recept (39707f2).
+- [x] P1 Ändra och spara ett recept tappade gruppnamn, "köps inte" (vatten) och styckenhet (klyftor blev st) (23bebbf).
+- [x] P1 "Radera kontot" med inloggning äldre än fem minuter raderade serverdatan men inte inloggningen, så kontot återskapades (31f479c).
+- [x] P1 worker: ett felformat recept via rå PUT kraschade Allas recept för alla. `/allas-recept` skickade osanerade recept och sparade kopior (d9d85ff).
+- [x] P2 Bocken i Allas gjorde inget på recept sparade utan konto (56d18b3). Inbjudningslänk skickade vänförfrågan åt redan inloggade (bb493bf). Halvskrivet recept tömdes när inloggningen laddat klart (7731194). Direktlänk till publikt recept gav "finns inte" (2332222).
+- [x] P2 worker: ett ledigt `patrik` eller `julia` gick att ta och gav tillgång till ICA-listan (4a7446c). `reindex-all.js` gick inte att köra och hade släppt egna kategorier och kopior (0b204de).
+- [x] P3 "2 hönsägg" blev en timer på två timmar, "1/2 timme" också (8639cc0). Nollmängd fällde hela ICA-sändningen (9377e56). Ingredienser gick inte att stryka med tangentbord, fokus tappades vid varje bock (6535c01). Backupens datum var UTC (8195593).
+- [x] P3 fart: en bock i listan skriver 1 rad i D1 i stället för hela receptindexet (21 till 40 rader med 20 recept, index oräknade) (59cf8a9). Första vyn 668 till 355 ms med 300 ms per fil (6d49687).
+- [ ] P3 En flik som stått öppen länge hämtar inte serverns state innan den sparar, så den kan skriva över en annan enhets ändring. Följer beslutet "sista skrivning vinner". Förslag: hämta när fliken blir synlig.
+- [ ] P3 En avbockad vara ligger kvar som avbockad om receptet tas ur listan och ett annat recept senare behöver samma vara. Den hamnar då direkt i vagnen tills listan töms. Smaksak, Patrik avgör.
