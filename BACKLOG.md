@@ -90,3 +90,16 @@ Alla rättade punkter återskapades först med ett test eller en mätning mot ga
 - [x] P3 fart: en bock i listan skriver 1 rad i D1 i stället för hela receptindexet (21 till 40 rader med 20 recept, index oräknade) (59cf8a9). Första vyn 668 till 355 ms med 300 ms per fil (6d49687).
 - [ ] P3 En flik som stått öppen länge hämtar inte serverns state innan den sparar, så den kan skriva över en annan enhets ändring. Följer beslutet "sista skrivning vinner". Förslag: hämta när fliken blir synlig.
 - [ ] P3 En avbockad vara ligger kvar som avbockad om receptet tas ur listan och ett annat recept senare behöver samma vara. Den hamnar då direkt i vagnen tills listan töms. Smaksak, Patrik avgör.
+
+## Oberoende granskning 2026-12-23 (grenen `kvot5/2026-12-23`, ovanpå `kvot3/2026-12-23`, inte pushad)
+
+Fel som genomläsningens egna ändringar förde in. Vart och ett återskapades med ett test som föll före rättningen.
+
+- [x] P1 Försvann svaret på en sparning som ändå nått servern kom ångrade bockar tillbaka, och ett nytt recept som ändrats blev en dubblett (76b05c3).
+- [x] P1 En oläslig lokal kopia med osparat-märke tolkades som att allt raderats och tömde kontot (76b05c3).
+- [x] P2 Ett försenat svar på hämtningen skrev över det som redan sparats (76b05c3).
+- [x] P2 "Köps inte" följde med när vatten skrevs om till en annan vara, som då aldrig hamnade i listan (063a7d5).
+- [x] P2 En orörd redigerare behöll den gamla lokala versionen och skrev den över serverns (063a7d5). Halvskriven egen rad försvann när nätet kom tillbaka (063a7d5).
+- [x] P3 En backup med ett recept utan ingredienser gick att ladda ner men inte att läsa in (063a7d5). Startad timer flyttade fokus till samma tid i ett annat steg (063a7d5).
+- [x] P3 Konto gick att rulla 77 px i sidled på 393 px, det dolda filfältet stack ut. Fanns före i dag (b0c6080).
+- [ ] P3 Obekräftat, läst i koden: två enheter som sparar i samma ögonblick kan lämna receptindexet i otakt med kontot (59cf8a9 hoppar över indexet när recepten är oförändrade). Rättas vid nästa receptändring.

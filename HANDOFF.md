@@ -342,3 +342,13 @@ Gren `kvot3/2026-12-23` från origin/main, worktree `C:\dev\_wt\grammat-1223e`. 
 - **Namnen patrik och julia** kan inte tas, inte heller tillbaka efter ett eget namnbyte. Det görs i så fall i D1.
 - **Tester:** `node test-flows.cjs` är ny (jsdom, samma installation som `test-ui.cjs`). Alla fem testfilerna gröna. Chrome headless mot lokal server med låtsas-API, 393 och 1280 px: inga sidfel, ingen sidscroll, oförändrad radhöjd.
 - **Inte provat:** riktig Firebase-inloggning, riktig telefon, produktion, `wrangler deploy --dry-run`. Diffen är granskad av samma session, inte av en fristående granskare.
+
+## Session 2026-12-23, omgång 5: oberoende granskning av dagens ändringar (klar, väntar på Patriks ja)
+
+`reviewedAt` 2026-12-23. Gren `kvot5/2026-12-23` från `kvot3/2026-12-23`, worktree `C:\dev\_wt\grammat-1223j`. Ta in den här grenen i stället för kvot3, den innehåller allt. Inget är pushat eller deployat.
+
+- **Läst:** hela diffen mot origin/main i `app.js`, `index.html`, `worker/` och testerna, med omgivande kod. Sju fel från dagens ändringar och ett äldre rättade, se BACKLOG. Inget återställt.
+- **Tester:** alla fem testfilerna gröna, `test-flows.cjs` har sju nya fall. `wrangler deploy --dry-run` går igenom. Chrome headless med låtsas-API på 393 och 1280 px (recept, lista, redigera, konto): inga sidfel, ingen sidscroll, tappat svar följt av ångrad bock blir rätt.
+- **Live, bara läst:** `index.html` och `app.js` på buildapp.se/grammat är identiska med origin/main (ed3685e), inga konsolfel. Dagens rättningar är alltså inte live.
+- **Krock med lokala `main` (b44f61c):** samma fyra filer som sessionen ovan anger. Deployordningen ovan gäller.
+- **Inte provat:** riktig Firebase-inloggning, riktig telefon, workern i produktion.

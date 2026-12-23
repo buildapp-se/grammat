@@ -39,7 +39,8 @@ Full arkitektur står i `docs/PROJECT.md`, v2-planen i `docs/ARKITEKTUR.md`.
 - Sista skrivning vinner vid synk medan appen har kontakt. Det är acceptabelt eftersom varje lista har
   en ägare. Osparade ändringar (utan nät, stängd flik) slås däremot ihop post för post med serverns
   state vid nästa hämtning (`mergeStates` i `app.js`), och inget skrivs till servern förrän kontots
-  state är hämtad. `sync:acct`, `sync:base` och `sync:dirty` i localStorage bär läget.
+  state är hämtad. `sync:acct`, `sync:base`, `sync:sent` och `sync:dirty` i
+  localStorage bär läget.
 - Summering av ingredienser kräver identisk stavning mellan recept.
 - Ingen e-post och ingen självservice för återställning av PIN.
 - Cloudflares edgecache har lång `max-age`, så `app.js` kan serveras gammal i upp till
