@@ -207,7 +207,7 @@ function normalizeState(raw, lenient = false) {
     const title = typeof r.title === 'string' && r.title.trim() ? r.title.trim() : lenient ? 'Namnlöst recept' : '';
     if (!title) throw new Error('Ett recept i backupen saknar namn.');
     const ingredients = lenient ? (Array.isArray(r.ingredients) ? r.ingredients : []).filter(x => x && typeof x.name === 'string' && x.name.trim()) : r.ingredients;
-    if (!lenient && (!Array.isArray(ingredients) || !ingredients.length)) throw new Error('Receptet "' + title + '" saknar ingredienser.');
+    if (!lenient && !Array.isArray(ingredients)) throw new Error('Receptet "' + title + '" saknar ingredienser.');
     const idBase = typeof r.id === 'string' && r.id.trim() ? slugify(r.id, []) : slugify(title, []);
     const id = taken.includes(idBase) ? slugify(idBase, taken) : idBase;
     taken.push(id);
@@ -558,7 +558,7 @@ if (typeof document !== 'undefined') (async function () {
     pushBusy = true;
     const me = acct();
     try {
-      if (!pulled) { await pullState(); if (pulled) render(); } // slår ihop och sparar på nytt om något är osparat
+      if (!pulled) { await pullState(); if (pulled && !typing()) render(); } // slår ihop och sparar på nytt om något är osparat
       else {
         const sent = JSON.stringify(state);
         localStorage.setItem('sync:sent', sent);
@@ -574,6 +574,7 @@ if (typeof document !== 'undefined') (async function () {
     pushBusy = false;
     updateSyncPill();
   }
+  const typing = () => /^(text|search|number|password|textarea)$/.test((document.activeElement || {}).type); // en omritning tömmer fältet
   // Nytt konto eller utloggning: inget väntande får skrivas till fel konto
   function resetSync() { clearTimeout(pushTimer); pushTimer = null; pulled = false; }
   window.addEventListener('online', () => { if (syncError && loggedIn()) save(false); updateSyncPill(); });
@@ -1108,7 +1109,7 @@ if (typeof document !== 'undefined') (async function () {
       const running = timers.find(x => x.key === stepKey(t.minutes));
       return running
         ? ' ' + timerChip(running)
-        : ` <button class="timer-btn" type="button" data-timer="${t.minutes}" data-timer-label="${esc(t.label)}" data-timer-key="${esc(stepKey(t.minutes))}" aria-label="Starta timer ${esc(t.label)}">${esc(t.label)}</button>`;
+        : ` <button class="timer-btn" type="button" data-timer-key="${esc(stepKey(t.minutes))}" data-timer="${t.minutes}" data-timer-label="${esc(t.label)}" aria-label="Starta timer ${esc(t.label)}">${esc(t.label)}</button>`;
     }).join('');
   }
   function ownerLabel(r, mine) {
@@ -1319,7 +1320,7 @@ if (typeof document !== 'undefined') (async function () {
     const rowHtml = (ing = {}) => {
       const unit = ing.toTaste ? 'smak' : (ing.unit || 'g');
       // data-*: fält som saknar inmatning men måste överleva en ändring
-      return `<div class="ed-row"${ing.skipList ? ' data-skip="1"' : ''}${ing.group ? ` data-group="${esc(ing.group)}"` : ''} data-count-unit="${esc(ing.countUnit || 'st')}">
+      return `<div class="ed-row"${ing.skipList ? ` data-skip="${esc(ing.name)}"` : ''}${ing.group ? ` data-group="${esc(ing.group)}"` : ''} data-count-unit="${esc(ing.countUnit || 'st')}">
       <div class="ed-line1"><input type="text" class="ed-name" placeholder="ingrediens" value="${esc(ing.name || '')}" maxlength="80" aria-label="Ingrediens"><button type="button" class="ed-remove" aria-label="Ta bort raden">✕</button></div>
       <div class="ed-line2">
         <input type="number" class="ed-amount" placeholder="mängd" value="${ing.amount != null ? ing.amount : ''}" min="0" step="any" inputmode="decimal" aria-label="Mängd"${unit === 'smak' ? ' disabled' : ''}>
@@ -1825,7 +1826,7 @@ if (typeof document !== 'undefined') (async function () {
 
   // Omritningen byter ut hela vyn och fokus hamnade på sidans början, så med tangentbord fick man tabba
   // om från början efter varje bock. Samma knapp får tillbaka fokus. En bockad rad flyttar till den
-  // hopfällda vagnen, då tar raden som kom i dess ställe över.
+  // hopfällda vagnen, då tar raden som kom i dess ställe över. Första data-attributet måste vara unikt i vyn.
   function focusKeeper() {
     const el = document.activeElement;
     if (!el || !$('#view').contains(el) || !el.matches('button, a, [type=checkbox]')) return null;
@@ -1844,7 +1845,7 @@ if (typeof document !== 'undefined') (async function () {
   function render() {
     const h = location.hash || '#/';
     // Bakgrundsladdningar (inloggning, flöden) ritar om: ett halvskrivet formulär på samma sida får stå kvar
-    if (h === renderedHash && ($('#edForm, #importForm') || (!loggedIn() && $('#emailForm')))) { renderNav(); return; }
+    if (h === renderedHash && ($('#edForm[data-touched], #importForm') || (!loggedIn() && $('#emailForm')))) { renderNav(); return; }
     const sameHash = h === renderedHash;
     renderedHash = h;
     headMoreItems = null;
@@ -2042,6 +2043,8 @@ if (typeof document !== 'undefined') (async function () {
 
     const edForm = $('#edForm');
     if (edForm) {
+      // Orörd får redigeraren ritas om, annars sparas en gammal lokal version över serverns
+      for (const ev of ['focusin', 'click']) edForm.addEventListener(ev, () => { edForm.dataset.touched = '1'; });
       const rowsEl = $('#edRows');
       const updateCount = () => { $('#edCount').textContent = rowsEl.querySelectorAll('.ed-row').length; };
       const addRow = () => {
@@ -2091,7 +2094,7 @@ if (typeof document !== 'undefined') (async function () {
           if (amount !== '') { ing.amount = Number(amount); ing.unit = unit; }
           else ing.toTaste = true;
           if (count !== '') { ing.count = Number(count); ing.countUnit = row.dataset.countUnit; }
-          if (row.dataset.skip) ing.skipList = true;
+          if (row.dataset.skip === name) ing.skipList = true; // vatten som skrivs om till grädde ska köpas
           if (row.dataset.group) ing.group = row.dataset.group;
           return ing;
         }).filter(Boolean);

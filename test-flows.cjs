@@ -277,12 +277,52 @@ const cases = {
     await tick(60);
     assert.equal(w.local().selections.length, 1);
   },
+  async 'återhämtning efter tappat nät tömmer inte fältet man skriver i'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const net = {};
+    const w = await t.open(1, '#/lista', { net });
+    net.down = true;
+    const add = text => { w.$('#extraText').value = text; w.submit('#extraForm'); };
+    add('tvål');
+    await tick(900);
+    net.down = false;
+    add('mjölk');
+    w.$('#extraText').focus();
+    w.$('#extraText').value = 'halvskri';
+    await tick(1900);
+    assert.equal(w.$('#extraText').value, 'halvskri');
+    assert.equal((await t.remote(1)).extras.length, 2);
+  },
+  async 'orörd redigerare visar serverns version, inte den gamla lokala'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A')]);
+    const first = await t.open(1);
+    await t.call(1, '/state', 'PUT', blob([recipe('a', 'A', { steps: ['Koka länge.'] })]));
+    const w = await t.open(null, '#/redigera/a', { storage: first.dump(), auth: false });
+    await w.signIn(1);
+    w.submit('#edForm');
+    assert.deepEqual(w.local().recipes[0].steps, ['Koka länge.']);
+  },
+  async 'raden "köps inte" som blir en annan vara hamnar i listan'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A', { ingredients: [{ name: 'vatten', cat: 'övrigt', amount: 500, unit: 'ml', skipList: true }] })]);
+    const w = await t.open(1, '#/redigera/a');
+    w.$('.ed-name').value = 'grädde';
+    w.submit('#edForm');
+    assert.equal(w.local().recipes[0].ingredients[0].skipList, undefined);
+  },
   async 'oläsbar lokal kopia med osparat märke tömmer inte kontot'(t) {
     await t.user(1, 'alice', [recipe('a', 'A')]);
     const dump = (await t.open(1)).dump();
     await t.open(1, '#/', { storage: { ...dump, state: '{"recipes":7}', 'sync:dirty': '1' } });
     await tick(900);
     assert.deepEqual(titles(await t.remote(1)), ['A']);
+  },
+  async 'tangentbord: startad timer flyttar inte fokus till samma tid i ett annat steg'(t) {
+    await t.user(1, 'alice', [recipe('a', 'A', { steps: ['Koka 20 min.', 'Vila 20 min.'] })]);
+    const w = await t.open(1, '#/recept/a');
+    const second = w.document.querySelectorAll('[data-timer]')[1];
+    second.focus();
+    second.click();
+    assert.notEqual(w.document.activeElement.dataset.timer, '20');
   },
 };
 (async () => {

@@ -407,6 +407,8 @@ import('./worker/worker.js').then(async ({ default: worker }) => {
   const trasig = { recipes: [null, { id: 'a', title: ' ', ingredients: [{ name: 'salt' }, null, { name: '' }] }, { id: 'b', title: 'Hel', ingredients: [{ name: 'salt' }] }] };
   assert.deepStrictEqual(normalizeState(trasig, true).recipes.map(r => [r.id, r.title, r.ingredients.length]), [['a', 'Namnlöst recept', 1], ['b', 'Hel', 1]]);
   assert.throws(() => normalizeState(trasig));
+  // En backup av den lagade datan måste gå att läsa in igen, även ett recept som blev utan ingredienser
+  assert.strictEqual(normalizeState(JSON.parse(JSON.stringify(require('./app.js').makeBackup({ recipes: [{ title: 'Tom', ingredients: [null] }] })))).recipes.length, 1);
 }
 
 // Hopslagning av osparade lokala ändringar med serverns state
