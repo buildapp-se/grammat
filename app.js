@@ -2237,7 +2237,7 @@ if (typeof document !== 'undefined') (async function () {
       const blob = new Blob([JSON.stringify(makeBackup(state), null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'grammat-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.download = 'grammat-backup-' + new Date().toLocaleDateString('sv-SE') + '.json';
       document.body.appendChild(a);
       a.click();
       a.remove();
