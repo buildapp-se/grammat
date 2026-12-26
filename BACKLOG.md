@@ -88,7 +88,7 @@ Alla rättade punkter återskapades först med ett test eller en mätning mot ga
 - [x] P2 worker: ett ledigt `patrik` eller `julia` gick att ta och gav tillgång till ICA-listan (4a7446c). `reindex-all.js` gick inte att köra och hade släppt egna kategorier och kopior (0b204de).
 - [x] P3 "2 hönsägg" blev en timer på två timmar, "1/2 timme" också (8639cc0). Nollmängd fällde hela ICA-sändningen (9377e56). Ingredienser gick inte att stryka med tangentbord, fokus tappades vid varje bock (6535c01). Backupens datum var UTC (8195593).
 - [x] P3 fart: en bock i listan skriver 1 rad i D1 i stället för hela receptindexet (21 till 40 rader med 20 recept, index oräknade) (59cf8a9). Första vyn 668 till 355 ms med 300 ms per fil (6d49687).
-- [ ] P3 En flik som stått öppen länge hämtar inte serverns state innan den sparar, så den kan skriva över en annan enhets ändring. Följer beslutet "sista skrivning vinner". Förslag: hämta när fliken blir synlig.
+- [x] (rättad 2026-12-26) P3 En flik som stått öppen länge hämtar inte serverns state innan den sparar, så den kan skriva över en annan enhets ändring. Följer beslutet "sista skrivning vinner". Förslag: hämta när fliken blir synlig.
 - [ ] P3 En avbockad vara ligger kvar som avbockad om receptet tas ur listan och ett annat recept senare behöver samma vara. Den hamnar då direkt i vagnen tills listan töms. Smaksak, Patrik avgör.
 
 ## Oberoende granskning 2026-12-23 (grenen `kvot5/2026-12-23`, ovanpå `kvot3/2026-12-23`, inte pushad)
@@ -102,4 +102,22 @@ Fel som genomläsningens egna ändringar förde in. Vart och ett återskapades m
 - [x] P2 En orörd redigerare behöll den gamla lokala versionen och skrev den över serverns (063a7d5). Halvskriven egen rad försvann när nätet kom tillbaka (063a7d5).
 - [x] P3 En backup med ett recept utan ingredienser gick att ladda ner men inte att läsa in (063a7d5). Startad timer flyttade fokus till samma tid i ett annat steg (063a7d5).
 - [x] P3 Konto gick att rulla 77 px i sidled på 393 px, det dolda filfältet stack ut. Fanns före i dag (b0c6080).
-- [ ] P3 Obekräftat, läst i koden: två enheter som sparar i samma ögonblick kan lämna receptindexet i otakt med kontot (59cf8a9 hoppar över indexet när recepten är oförändrade). Rättas vid nästa receptändring.
+- [x] (bekräftad med test och rättad 2026-12-26) P3 Två enheter som sparar i samma ögonblick kan lämna receptindexet i otakt med kontot (59cf8a9 hoppar över indexet när recepten är oförändrade). Rättas vid nästa receptändring.
+
+## Felinjicering 2026-12-26 (grenen `kvot/2026-12-26`, ovanpå `kvot5/2026-12-23`, inte live)
+
+Varje rättad punkt har ett test i `test-flows.cjs` som föll på koden före rättningen.
+
+- [x] P0 En telefon som legat öppen raderade recept som partnern lagt till, så fort man bockade en vara. Två som bockade samtidigt tappade den enes bock. Nu 409 och hopslagning, hämtning när fliken blir synlig, och flikar i samma webbläsare följer varandra. Godkänt förslag 1e9c48f37b7555fa.
+- [x] P0 (från grenen, ej live) Oläsbar lokal kopia plus en ny rad före inloggningen tömde hela kontot.
+- [x] P1 PIN-konto (julia, hans): tappades nätet just när Google kopplades slängdes PIN-token och ett nytt tomt konto fylldes, som sedan spärrade kopplingen. Nu är man kvar i PIN-kontot och får veta varför.
+- [x] P1 Recept skrivna utan konto försvann vid inloggning på ett konto som redan hade recept. Nu läggs de till.
+- [x] P1 Ett konto raderat på en enhet laddades upp och publicerades igen av en annan enhet som var inloggad.
+- [x] P2 Utloggning inom 0,8 s efter en ändring slängde den. Nu skickas den först, och går det inte kommer en fråga.
+- [x] P2 Över 256 kB sa sidan "synkas sen" fast servern aldrig tar emot. Nu står det "Sparas bara här: För mycket data".
+- [x] P2 Full lagring i webbläsaren: ändringen varken visades eller skickades, utan besked. Nu visas och skickas den, med varning.
+- [x] P2 Tillfälligt serverfel gjordes inte om förrän nästa ändring. Nu nytt försök efter 60 s.
+- [x] P3 Dubbeltryck på ICA-knappen skickade listan två gånger. Töm listan, ny rad, Ångra: listan kom tillbaka på skärmen men inte på servern.
+- [ ] P3 När ett konto raderats skapar en annan inloggad enhet en tom rad i `users` (bara namnet) så länge dess inloggning gäller, högst en timme. Kräver en spärrlista i D1 (migrering). Ja eller nej?
+- [ ] P3 `login_attempts` får en rad per namn någon provar på `/login`, även namn som inte finns, och städas aldrig. Försvinner när PIN-inloggningen tas bort.
+- [ ] P3 Loggar man ut, skriver ett recept och loggar in på ett annat konto som redan har recept, följer receptet inte med.

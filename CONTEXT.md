@@ -36,11 +36,14 @@ Full arkitektur står i `docs/PROJECT.md`, v2-planen i `docs/ARKITEKTUR.md`.
 
 ## Constraints
 
-- Sista skrivning vinner vid synk medan appen har kontakt. Det är acceptabelt eftersom varje lista har
-  en ägare. Osparade ändringar (utan nät, stängd flik) slås däremot ihop post för post med serverns
-  state vid nästa hämtning (`mergeStates` i `app.js`), och inget skrivs till servern förrän kontots
-  state är hämtad. `sync:acct`, `sync:base`, `sync:sent` och `sync:dirty` i
-  localStorage bär läget.
+- Två enheter på samma konto får inte skriva över varandra (förslag 1e9c48f37b7555fa, ja 2026-12-02,
+  ersätter "sista skrivning vinner"). `GET` och `PUT /state` ger `rev`, en hash av det sparade. Klienten
+  skickar den som `PUT /state?rev=`, workern svarar 409 om någon annan hunnit före, och klienten hämtar,
+  slår ihop post för post (`mergeStates` i `app.js`) och försöker igen. Ingen migrering. Har samma recept
+  ändrats på båda hållen gäller den enhet som sparar sist. Klienter utan `rev` skriver över som förut.
+- Inget skrivs till servern förrän kontots state är hämtad. Appen hämtar också när fliken blir synlig,
+  och flikar i samma webbläsare följer varandra via `storage`. `sync:acct`, `sync:base`, `sync:sent` och
+  `sync:dirty` i localStorage bär läget.
 - Summering av ingredienser kräver identisk stavning mellan recept.
 - Ingen e-post och ingen självservice för återställning av PIN.
 - Cloudflares edgecache har lång `max-age`, så `app.js` kan serveras gammal i upp till

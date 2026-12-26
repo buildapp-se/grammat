@@ -6,7 +6,7 @@ nextAction: Ägaren provar vänförfrågan mellan två riktiga konton på builda
 blockers:
   - OAuth-branding kräver Google Cloud Console med lösenordsinloggning, en agent kan inte göra det steget
   - Legacy-PIN kan inte rensas förrän julia och hans loggat in via Firebase
-reviewedAt: 2026-12-23
+reviewedAt: 2026-12-26
 ---
 **2026-11-02:** kontaktadressen är nu `kontakt@buildapp.se` (förut `kontakt@orgutveckling.se`). Integritetstexten version 1.4.
 
@@ -352,3 +352,39 @@ Gren `kvot3/2026-12-23` från origin/main, worktree `C:\dev\_wt\grammat-1223e`. 
 - **Live, bara läst:** `index.html` och `app.js` på buildapp.se/grammat är identiska med origin/main (ed3685e), inga konsolfel. Dagens rättningar är alltså inte live.
 - **Krock med lokala `main` (b44f61c):** samma fyra filer som sessionen ovan anger. Deployordningen ovan gäller.
 - **Inte provat:** riktig Firebase-inloggning, riktig telefon, workern i produktion.
+
+## Session 2026-12-26, omgång 6: felinjicering (klar, väntar på Patriks ja)
+
+`reviewedAt` 2026-12-26. Gren `kvot/2026-12-26` från `kvot5/2026-12-23`, worktree `C:\dev\_wt\grammat-1226c`. Ta in den här grenen, den innehåller kvot3 och kvot5. Den ligger bara i det privata repot `buildapp-se/grammat-vantar` (`git push https://github.com/buildapp-se/grammat-vantar.git kvot/2026-12-26`, kontrollera först med `gh repo view` att det är privat). Aldrig till `origin` före ett ja: det är publikt och grenen beskriver fel som finns live.
+
+**Var det användaren skriver finns, och när det är bekräftat**
+
+| Skrivning | Sanningen | Bekräftad när | Obekräftat |
+|---|---|---|---|
+| Recept, val, bockar, egna rader (inloggad) | `users.state` i D1 | `PUT /state` svarat, `sync:dirty` borta | i localStorage, slås ihop vid nästa hämtning |
+| Samma, utan konto | localStorage | direkt | läggs till i kontot vid inloggning |
+| Allas recept | `recipes_index`, härlett | samma batch som state | följer alltid state |
+| Vänner, kontonamn, sparräknare | D1 | svaret | vänner och namn visar felet, räknaren räknas om |
+| ICA-listan | ICA | svaret | felet visas, inget sparas hos oss |
+| Timer, halvskrivet recept | minnet | aldrig | försvinner vid omladdning, med avsikt |
+
+**Vad ett ja lägger ut**
+1. Allt i BACKLOG under Genomläsning 2026-12-23, Oberoende granskning 2026-12-23 och Felinjicering 2026-12-26.
+2. Workern: `rev` och 409, indexet skrivs bara när recepten ändrats, felformade recept indexeras inte, patrik och julia går inte att ta som namn.
+3. `reindex-all.js` körs inte av sig själv.
+
+**Deployordning**
+1. Slå ihop med lokala `main` (b44f61c, egen fråga om den ska med). Konflikt i `app.js` (exportraden), `test.js`, `index.html` (versionsraden, behåll `tvaenheter-20261226` eller nyare) och `HANDOFF.md`. Kör alla fem testfilerna.
+2. D1-export till `backups/`. Ingen migrering.
+3. Workern (`npx --yes wrangler@4.108.0 deploy` i `worker/`). Skriv upp föregående version från `wrangler deployments list` först.
+4. Pusha `main`, det är frontend-deployen. Polla `index.html` tills nya versionsfrågan syns innan `app.js` hämtas.
+
+Workern först: gammal klient fungerar mot ny worker. Ny klient mot gammal worker fungerar också, men utan skyddet mot två enheter.
+
+**Backa**
+- Frontend: `git revert -m 1 <merge>`, höj versionsfrågan, pusha. Gamla koden har kvar felet att ett recept utan namn eller ingredienser tömmer den lokala kopian, så backa bara vid något värre.
+- Workern: `npx --yes wrangler@4.108.0 rollback <version>`. Databasens form är oförändrad. De två delarna kan backas var för sig.
+
+**Verifierat:** alla fem testfilerna gröna (`test-flows.cjs` har 16 nya fall). `wrangler deploy --dry-run`. Riktig worker med lokal D1 och Chrome på 393 och 1280 px: två enheter bockar samtidigt och båda finns kvar, två flikar följer varandra, 409, texten vid för stor data, inga sidfel, ingen sidscroll. 500 varv synlig flik och vybyte: 46 lyssnare och 229 noder före och efter, minnet 2,8 till 3,0 MB.
+
+**Inte provat:** riktig Firebase-inloggning, riktig telefon, workern i produktion.
