@@ -500,7 +500,8 @@ if (typeof document !== 'undefined') (async function () {
   try { state = normalizeState(state, true); }
   catch (e) { // saknas eller oläslig: utan osparat-märket, annars tolkas tomheten som att allt raderats här
     state = { recipes: [], selections: [], extras: [], checked: [], struck: {} };
-    localStorage.removeItem('sync:dirty');
+    // utan sync:base också, annars ser nästa ändring ut som att allt annat raderats här
+    for (const k of ['sync:dirty', 'sync:base', 'sync:sent']) localStorage.removeItem(k);
   }
 
   async function api(path, opts = {}) {
@@ -510,7 +511,7 @@ if (typeof document !== 'undefined') (async function () {
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Något gick fel (' + res.status + ').');
+    if (!res.ok) throw Object.assign(new Error(data.error || 'Något gick fel (' + res.status + ').'), { status: res.status });
     return data;
   }
 
@@ -518,17 +519,39 @@ if (typeof document !== 'undefined') (async function () {
   // sync:sent (skrivning utan svar) och sync:dirty (ändrat här sedan dess). Utan dem skrev nästa hämtning över det som bockats utan nät.
   const EMPTY = { recipes: [], selections: [], extras: [], checked: [], struck: {} };
   const acct = () => fbUser ? fbUser.uid : legacy ? 'pin:' + legacy.name : null;
-  const dirty = () => localStorage.getItem('sync:dirty') !== null;
+  let unsaved = false; // samma som sync:dirty, för när lagringen är full
+  const dirty = () => unsaved || localStorage.getItem('sync:dirty') !== null;
+  const clean = () => { unsaved = false; localStorage.removeItem('sync:dirty'); };
+  // Full lagring får inte stoppa ändringen: den visas och skickas ändå. sync:base tas bort, för då
+  // stämmer den inte med det gamla som ligger kvar i state och skulle läsas som raderingar.
+  let storageFull = false, memBase = null;
+  function put(key, value) {
+    if (storageFull && key !== 'state') return;
+    try { localStorage.setItem(key, value); storageFull = false; }
+    catch (e) {
+      localStorage.removeItem('sync:base');
+      localStorage.removeItem('sync:sent');
+      if (!storageFull) alert('Webbläsarens lagring är full. ' + (loggedIn() ? 'Ändringar sparas bara på servern, håll sidan öppen tills det står Synkad i listan.' : 'Ändringen försvinner när sidan stängs. Ladda ner en backup under Konto.'));
+      storageFull = true;
+    }
+  }
+  const setBase = json => { memBase = JSON.parse(json); put('sync:base', json); };
   const stored = key => { try { return normalizeState(JSON.parse(localStorage.getItem(key)), true); } catch (e) { return null; } };
-  const syncBase = () => stored('sync:base') || EMPTY;
+  const syncBase = () => stored('sync:base') || memBase || EMPTY;
+  // Kontot är raderat: det lokala hör inte längre till något konto, men räknas som osparat om man loggar in igen
+  function forgetAccount() { memBase = null; for (const k of ['sync:acct', 'sync:base', 'sync:sent']) localStorage.removeItem(k); put('sync:dirty', '1'); }
+  let rev = null; // serverns version vid senaste läsning eller skrivning, workern svarar 409 om någon annan hunnit före
+  let pullSeq = 0;
   let pulled = false; // serverns state är hämtad för det här kontot, först då får vi skriva dit
   let pushBusy = false;
   let pushTimer = null;
-  let syncError = false;
+  let syncError = false; // true = försöks igen, text = servern säger nej och varför
+  const syncWarn = () => !syncError ? '' : `<p class="warn">${syncError === true ? 'Kunde inte nå servern, ändringar sparas lokalt och synkas när det går igen.' : 'Ändringarna sparas bara i den här webbläsaren. ' + esc(syncError)}</p>`;
   let lastSynced = null; // senaste lyckade skrivning eller läsning mot servern
   // Synkstatus för listan: bockar skrivs alltid lokalt först, servern får dem 800 ms senare.
   function syncStatus() {
     if (!loggedIn()) return { cls: '', text: 'Sparas i den här webbläsaren' };
+    if (typeof syncError === 'string') return { cls: 'is-offline', text: 'Sparas bara här: ' + syncError };
     if (!navigator.onLine || syncError) return { cls: 'is-offline', text: 'Offline · sparas lokalt, synkas sen' };
     if (pushTimer || pushBusy) return { cls: '', text: 'Sparar…' };
     if (lastSynced) return { cls: '', text: 'Synkad ' + lastSynced.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) };
@@ -543,35 +566,57 @@ if (typeof document !== 'undefined') (async function () {
     if (pill && !pill.classList.contains('is-ok')) pill.outerHTML = syncPill(false);
   }
   function save(rerender = true) {
-    localStorage.setItem('state', JSON.stringify(state));
-    localStorage.setItem('sync:dirty', '1');
+    unsaved = true;
+    put('state', JSON.stringify(state));
+    put('sync:dirty', '1');
     if (loggedIn()) schedulePush();
     if (rerender) render();
   }
-  function schedulePush() {
+  function schedulePush(ms = 800) {
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(push, 800);
+    pushTimer = setTimeout(push, ms);
   }
   async function push() {
     if (pushBusy) return schedulePush(); // en skrivning i taget, annars kan en äldre komma fram sist
+    clearTimeout(pushTimer);
     pushTimer = null;
     pushBusy = true;
     const me = acct();
+    if (localStorage.getItem('sync:acct') !== me) pulled = false; // en annan flik kan ha bytt konto
     try {
-      if (!pulled) { await pullState(); if (pulled && !typing()) render(); } // slår ihop och sparar på nytt om något är osparat
-      else {
+      for (let tries = 1; ; tries++) {
+        if (!pulled) {
+          const before = JSON.stringify(state) + syncError;
+          await pullState(); // slår ihop om något är osparat
+          if (pulled && !typing() && JSON.stringify(state) + syncError !== before) render();
+        }
+        if (!pulled || acct() !== me || !dirty()) break;
         const sent = JSON.stringify(state);
-        localStorage.setItem('sync:sent', sent);
-        await api('/state', { method: 'PUT', body: sent });
-        if (acct() === me) {
+        put('sync:sent', sent);
+        try {
+          const res = await api('/state' + (rev ? '?rev=' + rev : ''), { method: 'PUT', body: sent });
+          if (acct() !== me) break;
+          rev = res.rev || null;
           localStorage.removeItem('sync:sent');
-          localStorage.setItem('sync:base', sent);
-          if (JSON.stringify(state) === sent) localStorage.removeItem('sync:dirty');
+          setBase(sent);
+          if (JSON.stringify(state) === sent) clean();
           syncError = false; lastSynced = new Date();
+          break;
+        } catch (e) {
+          if (e.status !== 409 || tries === 3) throw e;
+          pulled = false; // en annan enhet hann före: hämta, slå ihop och försök igen
         }
       }
-    } catch (e) { if (acct() === me) { pulled = false; syncError = true; renderNav(); } } // andra enheter kan hinna skriva: hämta före nästa försök
+    } catch (e) {
+      if (acct() === me) { // andra enheter kan hinna skriva: hämta före nästa försök
+        pulled = false;
+        syncError = e.status >= 400 && e.status < 500 && ![401, 409, 429].includes(e.status) ? e.message : true;
+        if (syncError !== true) toast(e.message);
+        renderNav();
+      }
+    }
     pushBusy = false;
+    if (syncError === true && dirty() && loggedIn()) schedulePush(60000); // nätet kan vara uppe fast servern felade: ingen online-händelse kommer
     updateSyncPill();
   }
   const typing = () => /^(text|search|number|password|textarea)$/.test((document.activeElement || {}).type); // en omritning tömmer fältet
@@ -579,37 +624,56 @@ if (typeof document !== 'undefined') (async function () {
   function resetSync() { clearTimeout(pushTimer); pushTimer = null; pulled = false; }
   window.addEventListener('online', () => { if (syncError && loggedIn()) save(false); updateSyncPill(); });
   window.addEventListener('offline', updateSyncPill);
+  // Flikar i samma webbläsare delar lagring: ta över det en annan flik sparat, annars raderar nästa ändring här det
+  function adoptStored() {
+    const raw = localStorage.getItem('state');
+    if (storageFull || !raw || raw === JSON.stringify(state)) return;
+    try { state = normalizeState(JSON.parse(raw), true); } catch (e) { return; }
+    if (!typing()) render();
+  }
+  window.addEventListener('storage', e => { if (e.key === 'state') adoptStored(); });
 
   async function pullState() {
     if (!loggedIn()) return;
-    const me = acct();
+    const me = acct(), seq = ++pullSeq;
     try {
-      const { state: remote, name } = await api('/state');
-      if (acct() !== me || pulled) return; // bytte konto under tiden, eller en senare hämtning hann före
-      if (name) { authName = name; localStorage.setItem('authName', name); }
+      const { state: remote, name, rev: serverRev } = await api('/state');
+      if (acct() !== me || seq !== pullSeq) return; // bytte konto under tiden, eller en senare hämtning startade
+      const known = localStorage.getItem('authName'); // satt = redan inloggad i en version utan sync:acct
+      if (name) { authName = name; put('authName', name); }
       const owner = localStorage.getItem('sync:acct');
       if (remote && Array.isArray(remote.recipes)) {
         const server = normalizeState(remote, true);
-        const unsaved = owner === me && dirty();
+        const pending = owner === me && dirty();
+        const anon = !owner && !known && dirty(); // skrivet utan konto: läggs till, tar aldrig bort något
         // Skrivningen kan ha nått servern fast svaret försvann: då utgick vi från den, inte från läget före
         const arrived = JSON.stringify(stored('sync:sent')) === JSON.stringify(server);
-        state = unsaved ? mergeStates(arrived ? server : syncBase(), state, server) : server;
-        localStorage.setItem('state', JSON.stringify(state));
-        localStorage.setItem('sync:base', JSON.stringify(server));
-        localStorage.setItem('sync:acct', me);
+        state = pending ? mergeStates(arrived ? server : syncBase(), state, server) : anon ? mergeStates(EMPTY, state, server) : server;
+        put('state', JSON.stringify(state));
+        setBase(JSON.stringify(server));
+        put('sync:acct', me);
+        rev = serverRev || null;
         pulled = true;
-        if (unsaved) save(false); else localStorage.removeItem('sync:dirty');
+        if (pending || anon) save(false); else clean();
+      } else if (owner === me && syncBase().recipes.length) {
+        // Servern hade recept för kontot men har inga nu: raderat på en annan enhet. Ladda inte upp och publicera dem igen.
+        forgetAccount();
+        resetSync();
+        await fb.signOut(fb.auth);
+        alert('Kontot är raderat. Recepten finns kvar i den här webbläsaren.');
+        return;
       } else { // nytt konto: ladda upp det lokala, men inte recept som hör till någon annans konto
         if (owner && owner !== me) state = mergeStates(syncBase(), state, EMPTY);
-        localStorage.setItem('sync:base', JSON.stringify(EMPTY));
-        localStorage.setItem('sync:acct', me);
+        setBase(JSON.stringify(EMPTY));
+        put('sync:acct', me);
+        rev = serverRev || null;
         pulled = true;
         save(false);
       }
       syncError = false;
       lastSynced = new Date();
     } catch (e) {
-      if (acct() !== me || pulled) return;
+      if (acct() !== me || seq !== pullSeq) return;
       if (e.message === 'Inte inloggad.' || String(e.message).includes('401')) { legacy = null; localStorage.removeItem('auth'); }
       syncError = true;
     }
@@ -1418,7 +1482,7 @@ if (typeof document !== 'undefined') (async function () {
       return `<div class="view-head"><h1>Konto</h1></div>
         <p>Inloggad som <strong>${esc(authName || fbUser.email || '')}</strong>${fbUser.email ? ' · ' + esc(fbUser.email) : ''}. Recept och inköpslista synkas mellan dina enheter.</p>
         <p><button class="btn btn-ghost" id="logout">Logga ut</button></p>
-        ${syncError ? '<p class="warn">Kunde inte nå servern, ändringar sparas lokalt och synkas när det går igen.</p>' : ''}
+        ${syncWarn()}
         <h2>Namn</h2>
         <form id="nameForm">
           <label>Visas som ägare på dina recept under Allas recept.
@@ -1443,7 +1507,7 @@ if (typeof document !== 'undefined') (async function () {
       return `<div class="view-head"><h1>Konto</h1></div>
         <p>Inloggad som <strong>${esc(legacy.name)}</strong> med gamla PIN-inloggningen.</p>
         <p><button class="btn btn-ghost" id="logout">Logga ut</button></p>
-        ${syncError ? '<p class="warn">Kunde inte nå servern, ändringar sparas lokalt och synkas när det går igen.</p>' : ''}
+        ${syncWarn()}
         <h2>Byt till nya inloggningen</h2>
         <p class="hint">PIN-inloggningen fasas ut. Logga in med Google eller skapa konto med e-post, så följer dina recept med automatiskt och du kan återställa lösenordet själv.</p>
         ${loginForms}
@@ -2217,6 +2281,8 @@ if (typeof document !== 'undefined') (async function () {
     };
     const logout = $('#logout');
     if (logout) logout.onclick = async () => {
+      if (dirty()) await push();
+      if (dirty() && !confirm('Det finns ändringar som inte nått servern. De försvinner om någon annan loggar in här. Logga ut ändå?')) return;
       resetSync();
       if (fbUser && fb) await fb.signOut(fb.auth).catch(() => {});
       legacy = null;
@@ -2235,7 +2301,7 @@ if (typeof document !== 'undefined') (async function () {
       try {
         resetSync();
         await api('/account', { method: 'DELETE' });
-        for (const k of ['sync:acct', 'sync:base', 'sync:sent', 'sync:dirty']) localStorage.removeItem(k); // det lokala hör inte längre till något konto
+        forgetAccount();
         // Raderar Firebase-användaren, triggar onAuthStateChanged(null). Går det inte: logga ut, annars återskapas kontot vid nästa sparning
         if (fbUser) await fbUser.delete().catch(async e => { await fb.signOut(fb.auth); throw e; });
         authName = null;
@@ -2266,7 +2332,6 @@ if (typeof document !== 'undefined') (async function () {
         const restored = normalizeState(JSON.parse(await file.text()));
         if (!confirm('Återställ backupen? Nuvarande recept och lista ersätts.')) return;
         state = restored;
-        localStorage.setItem('state', JSON.stringify(state));
         save();
         location.hash = '#/';
       } catch (err) {
@@ -2417,9 +2482,11 @@ if (typeof document !== 'undefined') (async function () {
     if (sendIcaBtn) sendIcaBtn.onclick = async () => {
       const items = icaItems(aggregate(state.recipes, state.selections, state.struck), state.extras, state.checked);
       if (!items.length) { toast('Allt är redan bockat'); return; }
+      sendIcaBtn.disabled = true; // ett dubbeltryck lade allt två gånger på den delade listan
       toast('Skickar till ICA …');
       try { const { added } = await api('/ica', { method: 'POST', body: JSON.stringify({ items }) }); toast(added + ' varor på ICA-listan'); }
       catch (e) { toast(e.message); }
+      sendIcaBtn.disabled = false;
     };
     const clearBtn = $('#clearList');
     if (clearBtn) clearBtn.onclick = () => {
@@ -2428,7 +2495,7 @@ if (typeof document !== 'undefined') (async function () {
       state.selections = []; state.extras = []; state.checked = []; state.struck = {};
       render();
       toast('Listan tömd', { ms: 6000, action: 'Ångra',
-        onAction: () => { Object.assign(state, before); render(); },
+        onAction: () => { Object.assign(state, before); save(); }, // något annat kan ha sparats under tiden
         onTimeout: () => save(false) });
     };
   }
@@ -2460,7 +2527,16 @@ if (typeof document !== 'undefined') (async function () {
             await api('/link', { method: 'POST', body: JSON.stringify({ legacyToken: legacy.token }) });
             if (localStorage.getItem('sync:acct') === pin) localStorage.setItem('sync:acct', user.uid); // samma konto, ny inloggning
           }
-          catch (e) { /* redan kopplat eller konflikt: /state avgör vad kontot ser */ }
+          catch (e) {
+            // PIN-token är enda vägen till det gamla kontot. Släpps den vid ett nätfel fylls dessutom ett nytt
+            // konto, och då går kopplingen inte att göra om. 404 = det gamla kontot finns inte längre.
+            if (e.status !== 404) {
+              fbUser = null;
+              await fb.signOut(fb.auth).catch(() => {});
+              alert('Kontot ' + legacy.name + ' kunde inte kopplas till inloggningen, du är kvar i det som förut. ' + (e.status ? e.message : 'Försök igen när nätet fungerar.'));
+              return render();
+            }
+          }
           legacy = null;
           localStorage.removeItem('auth');
         }
@@ -2491,7 +2567,12 @@ if (typeof document !== 'undefined') (async function () {
     if (location.hash === '#/vanner') refreshFriends(); else render();
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && location.hash === '#/vanner' && loggedIn()) refreshFriends();
+    if (document.hidden || !loggedIn()) return;
+    if (location.hash === '#/vanner') refreshFriends();
+    if (toastOnTimeout) return; // Töm listan väntar på Ångra och är inte sparad än
+    adoptStored();
+    pulled = false; // fliken kan ha legat öppen i dagar
+    push();
   });
   if (legacy) await pullState(); // gammal inloggning funkar som förut, utan Firebase
   if (!location.hash) { // öppnad utan adress: tillbaka till fliken man lämnade

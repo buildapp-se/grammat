@@ -10,6 +10,8 @@ import { addToIca, IcaError } from './ica.js';
 // PUT  /name   (Bearer) {name} -> {ok,name}  byter kontonamn (unikt, 409 vid krock)
 // GET  /state  (Bearer) -> {state,name}
 // PUT  /state  (Bearer) <- hela state-blobben {recipes,selections,extras,checked,struck}
+//   GET och PUT ger rev (hash av sparad state). PUT /state?rev=X svarar 409 om någon annan skrivit sedan dess;
+//   utan rev (äldre klient) vinner sista skrivningen som förut.
 // GET  /allas-recept (Bearer) -> [{...recipe, owner}, ...] från alla konton (utfasas, ersatt av /feed)
 // GET  /feed   (ingen inloggning krävs) -> [{...recipe, owner, ownerId, saves}, ...] ur recipes_index
 // GET  /users/:id/recipes (Bearer) -> {owner, ownerId, recipes:[...]} offentliga skapade recept
@@ -280,20 +282,33 @@ export default {
         const stateJson = (d, s = 200) => json(d, s, stateExtra);
         const u = await userFromRequest(req, env);
         if (!u) return stateJson({ error: 'Inte inloggad.' }, 401);
-        if (req.method === 'GET') return stateJson({ state: u.state ? JSON.parse(u.state) : null, name: u.name });
+        if (req.method === 'GET') return stateJson({ state: u.state ? JSON.parse(u.state) : null, name: u.name, rev: await sha256hex(u.state) });
         if (req.method === 'PUT') {
           const body = await req.text();
           if (body.length > 262144) return stateJson({ error: 'För mycket data (max 256 kB).' }, 413);
           let s;
           try { s = JSON.parse(body); } catch (e) { return stateJson({ error: 'Ogiltig data.' }, 400); }
           if (!s || typeof s !== 'object' || !Array.isArray(s.recipes)) return stateJson({ error: 'Ogiltig data.' }, 400);
-          const before = u.state ? JSON.parse(u.state).recipes : null;
-          const same = JSON.stringify(before) === JSON.stringify(s.recipes);
-          await env.DB.batch([
-            env.DB.prepare('UPDATE users SET state = ? WHERE id = ?').bind(JSON.stringify(s), u.id),
-            ...(same ? [] : reindexStmts(env, u.id, s.recipes)),
-          ]);
-          return stateJson({ ok: true });
+          const next = JSON.stringify(s), rev = new URL(req.url).searchParams.get('rev');
+          let was = u.state;
+          for (let tries = 1; ; tries++) {
+            if (rev && rev !== await sha256hex(was)) return stateJson({ error: 'Kontot har ändrats på en annan enhet.' }, 409);
+            const same = JSON.stringify(was ? JSON.parse(was).recipes : null) === JSON.stringify(s.recipes);
+            try {
+              await env.DB.batch([
+                // json('x') är ett fel och rullar tillbaka hela satsen: state och index skrivs bara från det läge vi läste
+                env.DB.prepare(`SELECT json(CASE WHEN state = ? THEN '1' ELSE 'x' END) FROM users WHERE id = ?`).bind(was, u.id),
+                env.DB.prepare('UPDATE users SET state = ? WHERE id = ?').bind(next, u.id),
+                ...(same ? [] : reindexStmts(env, u.id, s.recipes)),
+              ]);
+              break;
+            } catch (e) {
+              const now = await env.DB.prepare('SELECT state FROM users WHERE id = ?').bind(u.id).first();
+              if (!now || now.state === was || tries === 3) throw e;
+              was = now.state;
+            }
+          }
+          return stateJson({ ok: true, rev: await sha256hex(next) });
         }
       }
 
