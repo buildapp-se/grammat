@@ -40,8 +40,8 @@ avklarade punkter står i `docs/TODO.md`, som är den längre arbetsanteckningen
   Vibration går inte att rädda, Safari saknar `navigator.vibrate` helt.
 - [ ] Timer på riktig telefon (byggd 2026-09-08): ljud vid noll, med skärmen på, och
   med telefonen på ljudlöst. Headless Chrome kan inte testa det.
-- [ ] Riktig mobilverifiering i butik: logga in, wake lock, bocka ingredienser,
-  ladda om mitt i och kontrollera synk på andra enheten.
+- [x] Riktig mobilverifiering i butik: logga in, wake lock, bocka ingredienser,
+  ladda om mitt i och kontrollera synk på andra enheten. **Struket som väntande 2026-12-28 efter Patriks ja: inte provat, Patrik hör av sig vid fel.**
 
 ## Kanske senare
 
