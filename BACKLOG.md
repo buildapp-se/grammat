@@ -121,3 +121,9 @@ Varje rättad punkt har ett test i `test-flows.cjs` som föll på koden före r�
 - [ ] P3 När ett konto raderats skapar en annan inloggad enhet en tom rad i `users` (bara namnet) så länge dess inloggning gäller, högst en timme. Kräver en spärrlista i D1 (migrering). Ja eller nej?
 - [ ] P3 `login_attempts` får en rad per namn någon provar på `/login`, även namn som inte finns, och städas aldrig. Försvinner när PIN-inloggningen tas bort.
 - [ ] P3 Loggar man ut, skriver ett recept och loggar in på ett annat konto som redan har recept, följer receptet inte med.
+
+## Förbättringsrunda 2026-11-04
+
+- [ ] Deploya workern efter merge av PR #2 (`indexRows`/`sanitizeIndexed`), annars gäller bara frontenddelen.
+- [ ] `[P3]` Länkarna i guidens tabeller är 17 px höga. Klarar WCAG 2.5.8 på avståndet men är under 44 px. Designfråga, inte ändrat.
+- [x] (rättad 2026-11-04) `[P3]` Ingrediensnormaliseringen fanns i två nästan lika kopior (`normalizeState` och `importRecipe`, noterat vid mutationstestet). Nu en funktion, `normIngredient`; bara felmeddelandet skiljer.

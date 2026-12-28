@@ -34,6 +34,48 @@ inte att vara en fullödig matportal.
 
 Full arkitektur står i `docs/PROJECT.md`, v2-planen i `docs/ARKITEKTUR.md`.
 
+```mermaid
+graph LR
+  USER[Webbläsare]
+
+  subgraph WEB["buildapp.se/grammat/"]
+    PAGE[index.html och app.js]
+    GUIDE[guide.json]
+  end
+
+  subgraph AUTH["Firebase"]
+    FB[Firebase Auth]
+    AH[auth.buildapp.se authDomain]
+  end
+
+  subgraph CF["Cloudflare"]
+    W[Worker recept-api]
+    D1[(D1 recept)]
+  end
+
+  JWKS[Googles JWKS]
+  ICA[ICA-appens API]
+
+  USER --> PAGE
+  PAGE --> GUIDE
+  PAGE --> FB
+  FB --> AH
+  PAGE -->|ID-token| W
+  W --> JWKS
+  W --> D1
+  W -->|/ica| ICA
+```
+
+## Stack
+
+- Inloggning: Firebase Auth med Google och lösenord, ID-token verifieras i workern; äldre PIN under avveckling
+- Backend: Cloudflare Worker `recept-api` (`worker/worker.js`) på recept-api.buildapp.se
+- Databas: Cloudflare D1 `recept` (en state-blob per konto plus härlett receptindex)
+- Frontend: statisk `index.html` och `app.js`, inget ramverk och inget byggsteg
+- Kod: JavaScript
+- Tester: `node test.js` och `test-*.cjs`
+- Hosting: GitHub Pages bakom Cloudflare, buildapp.se/grammat/
+
 ## Constraints
 
 - Två enheter på samma konto får inte skriva över varandra (förslag 1e9c48f37b7555fa, ja 2026-12-02,
@@ -103,3 +145,5 @@ Read by the cockpit Audits tab. One `- Label: YYYY-MM-DD, result` per check; con
 - Database: 2026-10-25, CF D1, `recept`
 - ZAP baseline: 2026-10-27, n/a, static site on GitHub Pages with no server, cookies or forms; headers, TLS and markup are covered by their own columns, so a passive ZAP scan would repeat them
 - Dependabot: 2026-10-29, pass, 0 open alerts
+- WCAG 2.2 AA (local): 2026-11-04, pass, axe-core 4.11.0 0 violations (20 before) on 13 pages × 390/1280 px × logged in/out with a local Worker on SQLite; manual keyboard pass not done
+- Mutation: 2026-11-04, Stryker 92,49 % (57,55 % before) on the pure functions in app.js lines 1-447, 89 survivors reviewed: equivalent or display text

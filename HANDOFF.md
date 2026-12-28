@@ -2,15 +2,79 @@
 schemaVersion: 1
 status: active
 currentGoal: Hålla grammat i drift och stänga de sista punkterna före lansering i privat krets
-nextAction: Ägaren provar vänförfrågan mellan två riktiga konton på buildapp.se/grammat och byter namn under Inställningar; sedan mobil-QA av kontovyn. Se sessionen 2026-09-16 nedan
+nextAction: Ja från Patrik till att släppa grenen slapp/2026-12-28 (december plus novembers PR 2 till 7), sedan deployordningen under 2026-12-26 omgång 6. Därefter provar ägaren vänförfrågan mellan två riktiga konton
 blockers:
   - OAuth-branding kräver Google Cloud Console med lösenordsinloggning, en agent kan inte göra det steget
   - Legacy-PIN kan inte rensas förrän julia och hans loggat in via Firebase
-reviewedAt: 2026-12-26
+reviewedAt: 2026-12-28
 ---
 **2026-11-02:** kontaktadressen är nu `kontakt@buildapp.se` (förut `kontakt@orgutveckling.se`). Integritetstexten version 1.4.
 
 # Handoff
+
+## 2026-12-28: december och november hopslagna (gren `slapp/2026-12-28`, väntar på Patriks ja)
+
+Bygger på `kvot/2026-12-26` och tar in `merge/grammat-2026-11-05` (PR 2 till 7). Bara i `grammat-vantar`, aldrig till det publika repot före ett ja. Steg 1 i deployordningen under omgång 6 är därmed gjort, resten gäller oförändrat.
+
+- **Där de två krockade gäller december:** ett recept med fel form indexeras inte alls (november städade det och visade resten), och en backup med ett recept utan ingredienser går att läsa in. Två tester från november är ändrade efter det.
+- **Från november:** osäkra guidevärden märks, dubblett-id fäller inte sparningen, `indexRows` delas av workern och `reindex-all.js`, `normIngredient`, mutationstesterna.
+- `test-ui.cjs` låser mobilvyn själv, eftersom jsdom 31 har `matchMedia`. `app.js?v=samlad-20261228`.
+- **Verifierat:** alla fem testfilerna gröna. Inte provat: riktig inloggning, telefon, workern i produktion.
+
+## 2026-11-04: backloggpunkter på grenen `claude/backlog-2026-11-04` (staplad på mutationsgrenen, PR #7)
+
+Bara det som går att koda utan ägarens beslut; inga nya funktioner, ingen deploy, ingen D1.
+
+- **`normIngredient`** i `app.js` ersätter de två nästan lika kopiorna av ingrediensreglerna i
+  `normalizeState` och `importRecipe`. Bara felmeddelandet skiljer. Beteendet oförändrat, versionsfrågan
+  på `app.js` därför inte höjd. Strykers `mutate` är nu `app.js:1-442` (exporten flyttade upp).
+- `node test.js`, `test-friends.cjs`, `test-ica.cjs` och `test-ui.cjs` gröna.
+- Resten av BACKLOG väntar på ägaren (inloggade kontroller, OAuth-branding, legacy-PIN, innehåll,
+  riktig telefon) eller är designfråga (guidens 17 px-länkar).
+
+## 2026-11-04: mutationstest på grenen `claude/mutation-2026-11-04` (staplad på samlingsgrenen)
+
+Audit-kolumnen Mutation. Stryker 9 med command runner (`node test.js`) på de rena funktionerna i
+`app.js` (rad 1-447), inte UI-delen. Kör: `npm i --no-save @stryker-mutator/core@9 && npx stryker run`,
+cirka 40 sekunder. Konfigurationen i `stryker.config.json`, rapporterna i `reports/` (ignoreras).
+
+- **57,55 % före, 92,49 % efter** (1 185 mutanter). Nya kontroller i block 20 i `test.js`: bland annat att
+  `LABELS` och `COURSES` är lika i `app.js` och `worker/worker.js`, hela utdatan från `aggregate`,
+  `normalizeState` och `parseImport`, felmeddelandena, gränserna i `spiceHint`, `stepTimers` och
+  `parseAmount`, samt måttomvandlingen.
+- Ingen produktionskod ändrad, ingen bugg hittad.
+- **89 överlevande, granskade:** stoppordlistan i köksläget (17, data), visningstexter (`CAT_LABELS`,
+  `LABEL_TEXT`, `AI_PROMPT`), kodstaketsreglerna i `parseImport` (likvärdiga: JSON plockas ut med
+  klammerindex ändå), grenordningen i `icaItems` (kryddmåttet räknas bara där det används),
+  `|| []`-reserver och gränsfall som `n >= 100` mot `n > 100` som ger samma tal.
+- Noterat utan ändring: ingrediensnormaliseringen finns i två nästan lika kopior (`normalizeState`
+  och `importRecipe`). Testerna låser båda.
+
+## 2026-11-04: samlingsgren `claude/samlad-2026-11-04`
+
+Slår ihop PR #3 (märkning av osäkra guidevärden) och PR #2 (förbättringsrundan nedan) utan konflikter.
+Gemensam version `app.js?v=overifierat-a11y-20261104` ersätter båda grenarnas versionsfrågor; `GUIDE_V = '20261104'`
+från PR #3. Ingen deploy. Workern behöver deployas efter merge för att PR #2:s workerändringar ska gälla.
+
+## 2026-11-04: förbättringsrunda på grenen `claude/forbattringar-2026-11-04` (PR #2, inte mergad)
+
+Inga nya funktioner, ingen deploy, ingen D1. PIN-inloggningen, `authhost/` och receptinnehåll orörda.
+
+- **Worker:** `null` eller dubblett-id i en rå PUT /state gav 500 och inget sparades (primärnyckeln
+  i `recipes_index`). `indexRows` hoppar över dem, `sanitizeIndexed` typar även titel, steg och
+  ingredienser så ett trasigt recept i `/feed` inte kraschar sökningen hos andra. Test 18.
+  **Kräver workerdeploy för att gälla.**
+- **`worker/reindex-all.js`** kraschade på `require` (ESM) och hade annars indexerat `tags` och
+  `src`. Nu ESM och delar `indexRows` med workern. Test 19 jämför mot PUT /state. Inte kört mot D1.
+- **Direktlänk till någon annans recept** (fyndet från 2026-10-06) hämtar nu flödet i receptvyn och
+  köksläget; tillbaka säger Allas recept när sidan öppnats direkt. Test i `test-ui.cjs`.
+- **a11y:** köksläget har `h1` och `role="progressbar"`, köttbitarnas SVG `role="group"`,
+  `integritet.html` har `<main>` och 44 px länkar utanför texten. axe 20 fynd före, 0 efter
+  (13 sidor × 390/1280 px × in/utloggad, lokal worker på SQLite).
+- **Start:** `starter.json` och `nutrients.json` hämtas parallellt, `nutrients.json` har versionsfråga.
+- Version: `app.js?v=a11y-20261104`. Hämta inte den adressen innan Pages publicerat (cachefällan 2026-09-25).
+- `test-ui.cjs` kräver `npm install --prefix backups/test-deps --no-save jsdom@29.1.1` i en ny klon.
+- **Inte verifierat:** riktig telefon, riktig Firebase-inloggning, workern i Cloudflare.
 
 ## 2026-10-21: Skicka till ICA
 
@@ -388,3 +452,9 @@ Workern först: gammal klient fungerar mot ny worker. Ny klient mot gammal worke
 **Verifierat:** alla fem testfilerna gröna (`test-flows.cjs` har 16 nya fall). `wrangler deploy --dry-run`. Riktig worker med lokal D1 och Chrome på 393 och 1280 px: två enheter bockar samtidigt och båda finns kvar, två flikar följer varandra, 409, texten vid för stor data, inga sidfel, ingen sidscroll. 500 varv synlig flik och vybyte: 46 lyssnare och 229 noder före och efter, minnet 2,8 till 3,0 MB.
 
 **Inte provat:** riktig Firebase-inloggning, riktig telefon, workern i produktion.
+
+## Session 2026-11-04: granskad märkning i guiden
+
+Osäkra uppgifter får märkning även när en post har en blandning av källor. 14 poster får unverified och äggets alternativ 70 grader får egen flagga. Oberoende genomgång jämförde samtliga datafält: inga tider, temperaturer, säkerhetstexter, källor eller styckningsdata ändrade. Den ursprungliga kandidatens luckor i grönsakernas översikt, styckningsvyn och äggalternativets tabellcell är rättade. Båda cacheversionerna höjda till 20261104.
+
+node --check app.js, node test.js och node test-ui.cjs godkända. Riktig Edge utan externa anrop visar märkning i grönsaksöversikt, viltkort, styckningsvy och endast den osäkra äggcellen; verifierad entrecôte är omärkt och inga sidfel uppstod. Oberoende andra granskare fann äggluckan och inga andra blockerande fynd. Källvärdena är fortsatt overifierade, de har bara märkts tydligt. Ingen Worker/D1-ändring, push eller deploy.
