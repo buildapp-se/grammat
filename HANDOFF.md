@@ -2,7 +2,7 @@
 schemaVersion: 1
 status: active
 currentGoal: Hålla grammat i drift och stänga de sista punkterna före lansering i privat krets
-nextAction: Ja från Patrik till att släppa grenen slapp/2026-12-28 (december plus novembers PR 2 till 7), sedan deployordningen under 2026-12-26 omgång 6. Därefter provar ägaren vänförfrågan mellan två riktiga konton
+nextAction: Inget väntar. Ägaren hör av sig om något är fel
 blockers:
   - OAuth-branding kräver Google Cloud Console med lösenordsinloggning, en agent kan inte göra det steget
   - Legacy-PIN kan inte rensas förrän julia och hans loggat in via Firebase
@@ -12,9 +12,9 @@ reviewedAt: 2026-12-28
 
 # Handoff
 
-## 2026-12-28: december och november hopslagna (gren `slapp/2026-12-28`, väntar på Patriks ja)
+## 2026-12-28: december och november hopslagna (släppt 2026-12-28)
 
-Bygger på `kvot/2026-12-26` och tar in `merge/grammat-2026-11-05` (PR 2 till 7). Bara i `grammat-vantar`, aldrig till det publika repot före ett ja. Steg 1 i deployordningen under omgång 6 är därmed gjort, resten gäller oförändrat.
+Bygger på `kvot/2026-12-26` och tar in `merge/grammat-2026-11-05` (PR 2 till 7). Släppt efter Patriks ja 2026-12-28: D1-export (återläst), worker `abd9fccc` (föregående `027f21da`), sedan frontend.
 
 - **Där de två krockade gäller december:** ett recept med fel form indexeras inte alls (november städade det och visade resten), och en backup med ett recept utan ingredienser går att läsa in. Två tester från november är ändrade efter det.
 - **Från november:** osäkra guidevärden märks, dubblett-id fäller inte sparningen, `indexRows` delas av workern och `reindex-all.js`, `normIngredient`, mutationstesterna.
